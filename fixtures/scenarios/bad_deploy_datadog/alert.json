@@ -1,0 +1,11 @@
+{
+ "source_id": "datadog-prod",
+ "payload": {
+  "title": "[Triggered] checkout-api 5xx rate above 5%",
+  "body": "5xx error rate is 12.4% (threshold 5%) for service:checkout-api env:prod",
+  "date": "1795600800000",
+  "priority": "P2",
+  "tags": "service:checkout-api,env:prod,team:payments",
+  "alert_scope": "service:checkout-api,env:prod"
+ }
+}

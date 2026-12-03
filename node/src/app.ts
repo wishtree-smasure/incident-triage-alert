@@ -4,6 +4,8 @@ import crypto from "node:crypto";
 import path from "node:path";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import nunjucks from "nunjucks";
+import type { LlmClient } from "./agent/llm.js";
+import { InvestigationRunner } from "./agent/runner.js";
 import { analyzeApp, openAlerts, overviewOfApps, type AppAnalysis } from "./analysis.js";
 import * as dashboard from "./dashboard.js";
 import { openDatabase, type Database } from "./db.js";
@@ -28,6 +30,7 @@ export interface AppState {
   dedup: DedupCache;
   store: InvestigationStore;
   traffic: TrafficStore;
+  runner: InvestigationRunner;
 }
 
 declare module "fastify" {
@@ -60,17 +63,59 @@ export function makeTemplates(): nunjucks.Environment {
   env.addFilter("fixed", (n: number, digits = 1) => fixed(n, digits));
   env.addFilter("percent", (n: number, digits = 1) => percent(n, digits));
   env.addFilter("pad2", (n: number) => pad2(n));
+  env.addFilter("pretty", (text: string) => {
+    try {
+      return JSON.stringify(JSON.parse(text), null, 2); // a tool result, laid out for reading
+    } catch {
+      return text; // cut off mid-way (long results), so not valid JSON: show as is
+    }
+  });
   env.addGlobal("code_location", codeLocation);
   return env;
 }
 
-/** Placeholder: the AI investigation agent is added after the port. */
-function runInvestigation(_investigationId: string): void {}
+/**
+ * The pages' Content-Security-Policy. With a nonce: scripts and styles only from nonce-tagged
+ * elements, fetch only to this app (the live alert list), forms only to this app. Without one
+ * (JSON and other non-HTML responses): nothing at all.
+ *
+ * `widgetOrigin` (the chat widget's host) may also serve scripts and answer fetches. The widget
+ * styles itself with a <style> in its shadow DOM and style attributes, which cannot carry our nonce
+ * (and a nonce makes browsers ignore 'unsafe-inline'), so with a widget styles are 'self' 'unsafe-inline'.
+ * Scripts stay nonce-only: injected markup still cannot run code.
+ */
+export function contentSecurityPolicy(nonce: string | null, widgetOrigin: string | null = null): string {
+  const extra = widgetOrigin ? ` ${widgetOrigin}` : "";
+  const directives = nonce
+    ? [
+        "default-src 'none'",
+        `script-src 'nonce-${nonce}'${extra}`,
+        widgetOrigin ? "style-src 'self' 'unsafe-inline'" : `style-src 'nonce-${nonce}'`,
+        "img-src 'self' data:",
+        `connect-src 'self'${extra}`,
+        "form-action 'self'",
+      ]
+    : ["default-src 'none'"];
+  return [...directives, "base-uri 'none'", "frame-ancestors 'none'", "object-src 'none'"].join("; ");
+}
+
+/** The origin of the chat widget's script URL, or null when there is no (valid https/http) widget. */
+export function widgetOriginOf(url: string): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface CreateAppOptions {
   settings?: Settings;
   registry?: Registry;
   logger?: boolean;
+  /** The LLM for investigations (tests pass a scripted one); default: Claude if credentials are set. */
+  llm?: LlmClient | null;
 }
 
 export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyInstance> {
@@ -79,21 +124,39 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
   const registry = opts.registry ?? loadRegistry(settings.sources_path);
   const playbook = loadPlaybook(settings.playbook_path);
   const db = await openDatabase(settings.database_url, PROJECT_ROOT);
+  const store = await new InvestigationStore(db).load();
   const state: AppState = {
     settings,
     registry,
     playbook,
     db,
     dedup: await new DedupCache(settings.dedup_ttl_min, undefined, db).load(),
-    store: await new InvestigationStore(db).load(),
+    store,
     traffic: await new TrafficStore(undefined, db).load(),
+    runner: InvestigationRunner.create({ store, registry, settings, llm: opts.llm }),
   };
 
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 20 * 1024 * 1024 });
   app.decorate("state", state);
   const templates = makeTemplates();
-  const render = (reply: FastifyReply, name: string, context: object, status = 200) =>
-    reply.code(status).type("text/html; charset=utf-8").send(templates.render(name, context));
+  templates.addGlobal("ai_status", (inv: Investigation) => state.runner.statusOf(inv));
+  // Content-Security-Policy: every page's one <style> and its <script>s carry a fresh nonce; nothing
+  // else may run or style the page (no inline handlers or style attributes, no outside resources).
+  const widgetOrigin = widgetOriginOf(settings.chat_widget_url);
+  const chatWidgetUrl = widgetOrigin ? settings.chat_widget_url : "";
+  const render = (reply: FastifyReply, name: string, context: object, status = 200) => {
+    const nonce = crypto.randomBytes(16).toString("base64");
+    return reply
+      .code(status)
+      .type("text/html; charset=utf-8")
+      .header("content-security-policy", contentSecurityPolicy(nonce, widgetOrigin))
+      .send(templates.render(name, { ...context, csp_nonce: nonce, chat_widget_url: chatWidgetUrl }));
+  };
+  // Everything else (JSON, errors) gets the strictest policy: it never needs to run or load anything.
+  app.addHook("onSend", async (_req, reply, payload) => {
+    if (!reply.hasHeader("content-security-policy")) reply.header("content-security-policy", contentSecurityPolicy(null));
+    return payload;
+  });
 
   // Keep the raw body: the signature is computed over the exact bytes that were sent.
   app.removeAllContentTypeParsers();
@@ -180,11 +243,23 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
       // A friendly page, not raw JSON: usually an old link from before a restart.
       return render(reply, "not_found.html", { investigation_id: req.params.id, kept: MAX_ITEMS, saved: db !== null }, 404);
     }
+    // Refresh while the AI investigation is queued or running, so the progress and trace update live.
+    const ai = state.runner.statusOf(inv);
     return render(reply, "investigation.html", {
       inv,
+      ai,
       source_name: registry.nameOf(inv.source_id),
-      refresh: inv.isOpen ? 5 : null,
+      refresh: ai.state === "running" || ai.state === "waiting" ? 5 : null,
     });
+  });
+
+  // "Investigate with AI" on the alert page: e.g. alerts from before the agent was on, or below AGENT_MIN_SEVERITY.
+  app.post<{ Params: { id: string } }>("/investigations/:id/investigate", async (req, reply) => {
+    const inv = state.store.get(req.params.id);
+    if (!inv) throw new HttpError(404, "investigation not found");
+    if (!state.runner.enabled) throw new HttpError(409, "AI investigation is off");
+    await state.runner.submit(inv, { manual: true });
+    return reply.redirect(`/investigations/${inv.id}`, 303);
   });
 
   app.post<{ Params: { sourceId: string } }>("/hooks/:sourceId", async (req, reply) => {
@@ -216,14 +291,15 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
         await state.store.save(existing);
       }
     } else {
-      await state.store.add(new Investigation({
+      const inv = new Investigation({
         id: invId,
         source_id: source.id,
         service: alert.service,
         alert,
         suggestion: suggest(alert, playbook),
-      }));
-      setImmediate(() => runInvestigation(invId));
+      });
+      await state.store.add(inv);
+      await state.runner.submit(inv); // the AI investigation runs in the background
     }
 
     // 5. Answer right away; the investigation runs in the background.

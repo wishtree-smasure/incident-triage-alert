@@ -1,0 +1,9 @@
+[
+ {
+  "service": "auth-gateway",
+  "minutes": -600,
+  "type": "config",
+  "description": "Token cache TTL raised from 5 to 10 minutes",
+  "by": "priya.sharma@contoso.com"
+ }
+]

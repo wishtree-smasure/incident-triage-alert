@@ -1,0 +1,62 @@
+[
+ {
+  "service": "orders-service",
+  "minutes": -55,
+  "level": "WARN",
+  "message": "Disk usage 71% on /var/log (threshold 80%)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -38,
+  "level": "INFO",
+  "message": "Invoice export batch connected from 172.16.4.21 as svc-reporting (job invoice-export)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -30,
+  "level": "WARN",
+  "message": "Slow query 28.4 s: SELECT * FROM invoices i JOIN order_lines l ON ... WHERE i.created_at > now() - interval '90 days' (job invoice-export)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -22,
+  "level": "WARN",
+  "message": "Slow query 31.0 s: SELECT * FROM invoices ... (job invoice-export)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -15,
+  "level": "ERROR",
+  "message": "GET /orders 503: HikariPool-1 - Connection is not available, request timed out after 30000ms (total=50, active=50, idle=0, waiting=37)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -12,
+  "level": "WARN",
+  "message": "Loaded config with aws_access_key_id=AKIAIOSFODNN7EXAMPLE from env (deprecated, use the IAM role)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -9,
+  "level": "ERROR",
+  "message": "POST /orders 503 for customer li.wei@example.cn: HikariPool-1 - Connection is not available, request timed out after 30000ms (total=50, active=50, idle=0, waiting=37)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -5,
+  "level": "ERROR",
+  "message": "GET /orders/1042 503: HikariPool-1 - Connection is not available, request timed out after 30000ms (total=50, active=50, idle=0, waiting=37)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -2,
+  "level": "ERROR",
+  "message": "GET /orders 503: HikariPool-1 - Connection is not available, request timed out after 30000ms (total=50, active=50, idle=0, waiting=37)"
+ },
+ {
+  "service": "reporting-service",
+  "minutes": -40,
+  "level": "INFO",
+  "message": "invoice-export started (schedule 0 5 * * *), 12 parallel workers, each holding a connection for the whole export"
+ }
+]

@@ -23,7 +23,7 @@ Python version is tagged `python-final`. The demo's sample shop (`sample_app/sho
 | --- | --- |
 | Language | TypeScript on Node.js 22 LTS (20+ works) |
 | API | Fastify 5 |
-| LLM | Anthropic Claude via the official `@anthropic-ai/sdk`, tool use. Provider wrapped behind an interface so Azure OpenAI can be added later |
+| LLM | Anthropic Claude via the official `@anthropic-ai/sdk`, tool use. Provider wrapped behind an interface: `LLM_PROVIDER=ollama` uses a local model through Ollama instead |
 | Models | `zod` for all schemas; field names match the Python app's, so saved data is shared |
 | Config | `yaml` source registry, `.env` via `dotenv`, settings checked with `zod` |
 | HTTP | built-in `fetch` |
@@ -48,7 +48,7 @@ incident-triage-alert/
   fixtures/
     sample_alerts.json      # sample alerts from every source
     traffic_24h.json        # frozen API traffic (golden tests)
-    scenarios/              # alert.json + logs/metrics/traces/audit/changes json (planned)
+    scenarios/              # alert.json + logs/metrics/traces/audit/changes json
   sample_app/
     shop.py                 # demo shop with three real bugs (Python)
   node/
@@ -68,9 +68,9 @@ incident-triage-alert/
       location.ts           # file / folder / line from stack traces
       logwatch.ts           # log watcher
       demo.ts               # DEMO_MODE
-      redact.ts             # PII redaction (planned)
-      connectors/           # base, mock, datadog, azure, aws: read-only (planned)
-      agent/                # bounded investigation loop, prompts, tools (planned)
+      redact.ts             # PII redaction
+      connectors/           # base, mock; datadog, azure, aws: read-only (planned)
+      agent/                # bounded investigation loop, prompts, tools, LLM client, runner
       routing/              # router, teams, console (planned)
     views/                  # Nunjucks templates
     scripts/                # send-samples, generate-traffic, watch-logs; simulate (planned)
@@ -164,7 +164,9 @@ Each fixture includes red-herring data (e.g. an unrelated warning) so the agent 
 ## 6. Configuration (`.env.example`)
 ```
 ANTHROPIC_API_KEY=
-LLM_MODEL=claude-sonnet-4-5        # set to the model you have access to
+LLM_MODEL=claude-opus-5-5          # set to the model you have access to
+LLM_EFFORT=medium
+MAX_INVESTIGATIONS_PER_HOUR=20
 MAX_TOOL_CALLS=10
 MAX_INVESTIGATION_SEC=180
 DEDUP_TTL_MIN=15

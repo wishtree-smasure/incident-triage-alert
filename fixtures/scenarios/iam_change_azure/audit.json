@@ -1,0 +1,18 @@
+[
+ {
+  "service": "auth-gateway",
+  "minutes": -120,
+  "actor": "ci-pipeline",
+  "action": "Microsoft.Web/sites/config/write",
+  "resource": "app-auth-gateway",
+  "details": "App setting LOG_LEVEL changed Info -> Debug"
+ },
+ {
+  "service": "auth-gateway",
+  "minutes": -5,
+  "actor": "priya.sharma@contoso.com",
+  "action": "Microsoft.Authorization/roleAssignments/delete",
+  "resource": "/subscriptions/0000/resourceGroups/rg-identity/providers/Microsoft.KeyVault/vaults/kv-auth-prod",
+  "details": "Removed role 'Key Vault Secrets User' from managed identity id-auth-gateway (principalId=7c1e2d3a-0b4c-4d5e-8f60-718293a4b5c6); caller IP 20.50.2.14; ticket CHG-4471 'clean up unused identities'"
+ }
+]

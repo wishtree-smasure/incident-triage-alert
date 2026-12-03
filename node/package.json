@@ -18,6 +18,7 @@
     "watch-logs": "tsx scripts/watch-logs.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "better-sqlite3": "^11.10.0",
     "dotenv": "^16.6.1",
     "fastify": "^5.12.8",

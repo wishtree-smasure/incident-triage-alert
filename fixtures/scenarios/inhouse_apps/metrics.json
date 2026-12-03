@@ -1,0 +1,300 @@
+{
+ "billing-service": {
+  "memory.working_set_mib": [
+   {
+    "minutes": -60,
+    "value": 180
+   },
+   {
+    "minutes": -55,
+    "value": 180
+   },
+   {
+    "minutes": -50,
+    "value": 180
+   },
+   {
+    "minutes": -45,
+    "value": 180
+   },
+   {
+    "minutes": -40,
+    "value": 512
+   },
+   {
+    "minutes": -35,
+    "value": 512
+   },
+   {
+    "minutes": -30,
+    "value": 512
+   },
+   {
+    "minutes": -25,
+    "value": 512
+   },
+   {
+    "minutes": -20,
+    "value": 512
+   },
+   {
+    "minutes": -15,
+    "value": 512
+   },
+   {
+    "minutes": -10,
+    "value": 512
+   },
+   {
+    "minutes": -5,
+    "value": 512
+   },
+   {
+    "minutes": 0,
+    "value": 512
+   },
+   {
+    "minutes": 5,
+    "value": 512
+   }
+  ],
+  "restarts": [
+   {
+    "minutes": -60,
+    "value": 0
+   },
+   {
+    "minutes": -55,
+    "value": 0
+   },
+   {
+    "minutes": -50,
+    "value": 0
+   },
+   {
+    "minutes": -45,
+    "value": 0
+   },
+   {
+    "minutes": -40,
+    "value": 0
+   },
+   {
+    "minutes": -35,
+    "value": 0
+   },
+   {
+    "minutes": -30,
+    "value": 3
+   },
+   {
+    "minutes": -25,
+    "value": 3
+   },
+   {
+    "minutes": -20,
+    "value": 3
+   },
+   {
+    "minutes": -15,
+    "value": 3
+   },
+   {
+    "minutes": -10,
+    "value": 3
+   },
+   {
+    "minutes": -5,
+    "value": 3
+   },
+   {
+    "minutes": 0,
+    "value": 3
+   },
+   {
+    "minutes": 5,
+    "value": 3
+   }
+  ]
+ },
+ "notification-service": {
+  "queue.depth": [
+   {
+    "minutes": -60,
+    "value": 200
+   },
+   {
+    "minutes": -55,
+    "value": 200
+   },
+   {
+    "minutes": -50,
+    "value": 200
+   },
+   {
+    "minutes": -45,
+    "value": 200
+   },
+   {
+    "minutes": -40,
+    "value": 200
+   },
+   {
+    "minutes": -35,
+    "value": 200
+   },
+   {
+    "minutes": -30,
+    "value": 200
+   },
+   {
+    "minutes": -25,
+    "value": 200
+   },
+   {
+    "minutes": -20,
+    "value": 3700
+   },
+   {
+    "minutes": -15,
+    "value": 7200
+   },
+   {
+    "minutes": -10,
+    "value": 10700
+   },
+   {
+    "minutes": -5,
+    "value": 14200
+   },
+   {
+    "minutes": 0,
+    "value": 17700
+   },
+   {
+    "minutes": 5,
+    "value": 21200
+   }
+  ]
+ },
+ "reporting-service": {
+  "disk.used_pct": [
+   {
+    "minutes": -60,
+    "value": 86.0
+   },
+   {
+    "minutes": -55,
+    "value": 86.08
+   },
+   {
+    "minutes": -50,
+    "value": 86.17
+   },
+   {
+    "minutes": -45,
+    "value": 86.25
+   },
+   {
+    "minutes": -40,
+    "value": 86.33
+   },
+   {
+    "minutes": -35,
+    "value": 86.42
+   },
+   {
+    "minutes": -30,
+    "value": 86.5
+   },
+   {
+    "minutes": -25,
+    "value": 86.58
+   },
+   {
+    "minutes": -20,
+    "value": 86.67
+   },
+   {
+    "minutes": -15,
+    "value": 86.75
+   },
+   {
+    "minutes": -10,
+    "value": 86.83
+   },
+   {
+    "minutes": -5,
+    "value": 86.92
+   },
+   {
+    "minutes": 0,
+    "value": 87.0
+   },
+   {
+    "minutes": 5,
+    "value": 87.08
+   }
+  ]
+ },
+ "sample-shop": {
+  "http.5xx_rate_pct": [
+   {
+    "minutes": -60,
+    "value": 30
+   },
+   {
+    "minutes": -55,
+    "value": 30
+   },
+   {
+    "minutes": -50,
+    "value": 30
+   },
+   {
+    "minutes": -45,
+    "value": 30
+   },
+   {
+    "minutes": -40,
+    "value": 30
+   },
+   {
+    "minutes": -35,
+    "value": 30
+   },
+   {
+    "minutes": -30,
+    "value": 30
+   },
+   {
+    "minutes": -25,
+    "value": 30
+   },
+   {
+    "minutes": -20,
+    "value": 30
+   },
+   {
+    "minutes": -15,
+    "value": 30
+   },
+   {
+    "minutes": -10,
+    "value": 30
+   },
+   {
+    "minutes": -5,
+    "value": 30
+   },
+   {
+    "minutes": 0,
+    "value": 30
+   },
+   {
+    "minutes": 5,
+    "value": 30
+   }
+  ]
+ }
+}

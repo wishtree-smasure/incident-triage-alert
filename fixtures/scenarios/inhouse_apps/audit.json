@@ -1,0 +1,10 @@
+[
+ {
+  "service": "notification-service",
+  "minutes": -27,
+  "actor": "secrets-rotator",
+  "action": "secret.rotate",
+  "resource": "smtp-prod",
+  "details": "Rotated SMTP password in the vault; mail provider not updated"
+ }
+]

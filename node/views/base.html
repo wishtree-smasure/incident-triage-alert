@@ -6,7 +6,7 @@
   {% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}
   {% block head %}{% endblock %}
   <title>{% block title %}Incident Triage{% endblock %}</title>
-  <style>
+  <style nonce="{{ csp_nonce }}">
     :root {
       --bg: #f6f7f9; --card: #ffffff; --text: #1f2328; --muted: #656d76; --line: #d8dee4;
       --link: #0969da; --code-bg: #f3f4f6;
@@ -208,17 +208,47 @@
     .code-loc { margin-bottom: 8px; }
     .loc-line { font-weight: 600; margin-left: 6px; }
 
+    /* ---------------------------------------------------------------- AI investigation */
+    .badge.ok { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+    .verdict-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .verdict-summary { font-size: 15px; }
+    .agent-status { display: flex; gap: 8px; align-items: center; }
+    .ai-chip { font-size: 12px; font-weight: 600; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; white-space: nowrap; color: var(--muted); }
+    .ai-chip.ai-running, .ai-chip.ai-waiting { color: var(--text); border-color: var(--muted); }
+    .ai-progress .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 6px 0; }
+    .ai-progress .bar span { display: block; height: 100%; background: var(--good); transition: width 0.6s ease; }
+    .agent-reason { margin: 0 0 8px; }
+    form.investigate button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
+      border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+    form.investigate button:hover { border-color: var(--muted); }
+    .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--link); animation: spin 0.9s linear infinite; flex: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .trace { list-style: none; margin: 0; padding: 0; }
+    .trace-step { border-left: 2px solid var(--line); padding: 4px 0 12px 14px; margin-left: 4px; }
+    .trace-step:target { border-left-color: var(--link); background: color-mix(in srgb, var(--link) 8%, transparent); }
+    .trace-verdict { border-left-color: var(--good); }
+    .trace-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+    .trace-id { color: var(--muted); }
+    .trace-note { margin: 4px 0; color: var(--muted); font-style: italic; white-space: pre-line; }
+    .trace-args { display: block; margin: 4px 0; overflow-wrap: anywhere; font-size: 12px; }
+    .trace details summary { cursor: pointer; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .trace pre { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
     dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
     dl.facts dt { color: var(--muted); }
     dl.facts dd { margin: 0; overflow-wrap: anywhere; }
     .where { font-size: 16px; }
+    /* Bar sizes as classes (w-0..w-100, h-0..h-100): the Content-Security-Policy blocks style attributes. */
+    {% for i in range(0, 101) %}.w-{{ i }} { width: {{ i }}%; } .h-{{ i }} { height: {{ i }}%; }
+    {% endfor %}
   </style>
 </head>
 <body>
 <main>
 {% block content %}{% endblock %}
 </main>
-<script>
+<script nonce="{{ csp_nonce }}">
   // "Copy" buttons: copy data-copy (e.g. "src/orders/service.py:52") to the clipboard.
   document.addEventListener("click", function (e) {
     var button = e.target.closest && e.target.closest("button[data-copy]");
@@ -235,5 +265,9 @@
     else fallback();
   });
 </script>
+{% if chat_widget_url %}
+<!-- WishAI chat widget (CHAT_WIDGET_URL; served from the WishAI service; this site's origin must be in its ALLOWED_ORIGINS) -->
+<script nonce="{{ csp_nonce }}" src="{{ chat_widget_url }}" defer></script>
+{% endif %}
 </body>
 </html>

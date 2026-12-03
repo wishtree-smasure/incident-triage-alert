@@ -104,7 +104,7 @@
         {% for h in a.hourly %}
         <div class="bar-slot" data-tip="{{ h.hour|pad2 }}:00–{{ ((h.hour + 1) % 24)|pad2 }}:00 · {{ (h.calls)|comma }} calls">
           {% if h.hour == o.peak_hour %}<span class="bar-label">Peak</span>{% endif %}
-          <div class="bar" style="height: {{ h.height }}%"></div>
+          <div class="bar h-{{ h.height }}"></div>
         </div>
         {% endfor %}
       </div>

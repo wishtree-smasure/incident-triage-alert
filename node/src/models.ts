@@ -48,7 +48,9 @@ export const ToolCallSchema = z.object({
   result_summary: z.string().default(""),
   duration_ms: z.number().int().default(0),
   tokens: z.number().int().default(0),
+  note: z.string().default(""), // the model's reasoning summary for this step
 });
+export type ToolCall = z.infer<typeof ToolCallSchema>;
 
 export const VerdictSchema = z
   .object({
@@ -67,6 +69,7 @@ export const VerdictSchema = z
     tool_calls_used: z.number().int().default(0),
     tokens_used: z.number().int().default(0),
     est_cost_usd: z.number().default(0),
+    model: z.string().default(""), // the LLM that investigated, e.g. claude-opus-5-5 or qwen3:8b
   })
   .refine((v) => v.status !== "concluded" || v.evidence.length > 0, "a concluded verdict needs at least one evidence item");
 export type Verdict = z.infer<typeof VerdictSchema>;
@@ -102,6 +105,7 @@ export const InvestigationSchema = z.object({
   trace: z.array(ToolCallSchema).default([]),
   suggestion: SuggestionSchema.nullable().default(null),
   verdict: VerdictSchema.nullable().default(null),
+  agent_note: z.string().default(""), // why the AI investigation has not run (off, over budget, ...)
 });
 type InvestigationData = z.input<typeof InvestigationSchema>;
 
@@ -117,6 +121,7 @@ export class Investigation {
   trace!: z.infer<typeof ToolCallSchema>[];
   suggestion!: Suggestion | null;
   verdict!: Verdict | null;
+  agent_note!: string;
 
   constructor(data: InvestigationData) {
     Object.assign(this, InvestigationSchema.parse(data));
@@ -149,6 +154,7 @@ export class Investigation {
       trace: this.trace,
       suggestion: this.suggestion,
       verdict: this.verdict,
+      agent_note: this.agent_note,
     };
   }
 

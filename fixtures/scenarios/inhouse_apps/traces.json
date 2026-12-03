@@ -1,0 +1,11 @@
+[
+ {
+  "service": "sample-shop",
+  "minutes": -10,
+  "name": "POST /checkout",
+  "status": "error",
+  "duration_ms": 12,
+  "error": "TypeError in apply_coupon()",
+  "spans": "process_order 12ms (error)"
+ }
+]

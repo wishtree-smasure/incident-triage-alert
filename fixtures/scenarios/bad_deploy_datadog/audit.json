@@ -1,0 +1,18 @@
+[
+ {
+  "service": "checkout-api",
+  "minutes": -240,
+  "actor": "sam.chen@shop.example",
+  "action": "monitor.update",
+  "resource": "checkout-api 5xx monitor",
+  "details": "Threshold changed from 8% to 5%"
+ },
+ {
+  "service": "checkout-api",
+  "minutes": -13,
+  "actor": "deploy-bot",
+  "action": "deployment.create",
+  "resource": "checkout-api",
+  "details": "Rolling deploy v2.13.2 -> v2.14.0 started (approved by sam.chen@shop.example)"
+ }
+]

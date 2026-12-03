@@ -1,0 +1,45 @@
+[
+ {
+  "service": "checkout-api",
+  "minutes": -40,
+  "name": "POST /checkout",
+  "status": "ok",
+  "duration_ms": 380,
+  "spans": "CheckoutService.pay 120ms > PaymentClient.authorize 95ms > payment-provider.authorize 80ms"
+ },
+ {
+  "service": "checkout-api",
+  "minutes": -9,
+  "name": "POST /checkout",
+  "status": "error",
+  "duration_ms": 61,
+  "error": "NullPointerException at PaymentClient.authorize(PaymentClient.java:88)",
+  "spans": "CheckoutService.pay 55ms > PaymentClient.authorize 4ms (error; payment-provider.authorize never called)"
+ },
+ {
+  "service": "checkout-api",
+  "minutes": -6,
+  "name": "POST /checkout",
+  "status": "error",
+  "duration_ms": 58,
+  "error": "NullPointerException at PaymentClient.authorize(PaymentClient.java:88)",
+  "spans": "CheckoutService.pay 52ms > PaymentClient.authorize 3ms (error)"
+ },
+ {
+  "service": "checkout-api",
+  "minutes": -4,
+  "name": "POST /checkout",
+  "status": "ok",
+  "duration_ms": 402,
+  "spans": "CheckoutService.pay 130ms > PaymentClient.authorize 99ms (card entered manually, not the saved-card path)"
+ },
+ {
+  "service": "checkout-api",
+  "minutes": -2,
+  "name": "POST /checkout",
+  "status": "error",
+  "duration_ms": 63,
+  "error": "NullPointerException at PaymentClient.authorize(PaymentClient.java:88)",
+  "spans": "CheckoutService.pay 57ms > PaymentClient.authorize 5ms (error)"
+ }
+]

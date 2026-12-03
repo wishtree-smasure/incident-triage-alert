@@ -69,6 +69,8 @@
             <span class="item-title">{{ inv.alert.title }}</span>
             <span class="item-meta">{{ inv.service }} · {{ source_name(inv.source_id) }} · <time datetime="{{ inv.created_at|iso }}">{{ inv.created_at|hms }} UTC</time></span>
           </span>
+          {% set ai = ai_status(inv) %}
+          {% if ai.state == 'running' or ai.state == 'waiting' %}<span class="ai-chip ai-{{ ai.state }}" title="{{ ai.reason }}">{{ ai.label }}</span>{% endif %}
           {% if inv.dedup_count > 1 %}<span class="repeat" data-n="{{ inv.dedup_count }}" title="Seen {{ inv.dedup_count }} times, merged into one">×{{ inv.dedup_count }}</span>{% endif %}
           <span class="chevron" aria-hidden="true">›</span>
         </summary>
@@ -83,7 +85,7 @@
             {% else %}
             <dt>Fix</dt><dd class="muted">No suggestion: no playbook rule matches this alert.</dd>
             {% endif %}
-            <dt>Status</dt><dd>{{ inv.status }}</dd>
+            <dt>AI</dt><dd><span class="ai-chip ai-{{ ai.state }}">{{ ai.label }}</span> <span class="muted">{{ ai.step ~ ' · ' if ai.step }}{{ ai.reason }}</span></dd>
           </dl>
           <a class="open-link" href="/investigations/{{ inv.id }}">Open full investigation →</a>
         </div>

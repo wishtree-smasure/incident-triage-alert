@@ -1,0 +1,36 @@
+[
+ {
+  "service": "orders-service",
+  "minutes": -50,
+  "name": "GET /orders",
+  "status": "ok",
+  "duration_ms": 180,
+  "spans": "db.connection.acquire 2ms > db.query 120ms"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -14,
+  "name": "GET /orders",
+  "status": "error",
+  "duration_ms": 30012,
+  "error": "SQLTransientConnectionException: connection not available",
+  "spans": "db.connection.acquire 30000ms (timeout)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -8,
+  "name": "POST /orders",
+  "status": "error",
+  "duration_ms": 30008,
+  "error": "SQLTransientConnectionException: connection not available",
+  "spans": "db.connection.acquire 30000ms (timeout)"
+ },
+ {
+  "service": "orders-service",
+  "minutes": -3,
+  "name": "GET /orders",
+  "status": "ok",
+  "duration_ms": 4120,
+  "spans": "db.connection.acquire 3950ms > db.query 140ms"
+ }
+]

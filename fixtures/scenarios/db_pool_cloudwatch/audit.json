@@ -1,0 +1,18 @@
+[
+ {
+  "service": "orders-service",
+  "minutes": -180,
+  "actor": "ops-alex@shop.example",
+  "action": "ec2:AuthorizeSecurityGroupIngress",
+  "resource": "sg-0a1b2c3d (bastion)",
+  "details": "Allowed 198.51.100.7/32 on port 22"
+ },
+ {
+  "service": "reporting-service",
+  "minutes": -1100,
+  "actor": "svc-reporting",
+  "action": "scheduler:UpdateSchedule",
+  "resource": "invoice-export",
+  "details": "Schedule changed from 0 2 * * * to 0 5 * * * (moved into the European business morning)"
+ }
+]

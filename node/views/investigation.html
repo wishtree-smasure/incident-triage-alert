@@ -5,7 +5,7 @@
   <p><a href="/">← All alerts</a></p>
   <h1><span class="badge {{ inv.level }}">{{ inv.level|capitalize }}</span> {{ alert.title }}</h1>
   <p class="sub">
-    {{ inv.severity or 'Severity unknown' }} · {{ inv.service }} · status <strong>{{ inv.status }}</strong>
+    {{ inv.severity or 'Severity unknown' }} · {{ inv.service }} · <span class="ai-chip ai-{{ ai.state }}" title="{{ ai.reason }}">{{ ai.label }}</span>
     · seen {{ inv.dedup_count }} time{{ 's' if inv.dedup_count != 1 }}
   </p>
 
@@ -36,11 +36,15 @@
     <h2>Why it breaks and how to fix it</h2>
     {% if inv.verdict %}
       {% set v = inv.verdict %}
+      <p class="verdict-head">
+        <span class="badge {{ 'alert' if v.status == 'failed' else ('warning' if v.status == 'inconclusive' else 'ok') }}">AI verdict: {{ v.status }}</span>
+        <span class="muted">{{ v.severity }} · {{ v.category }} · confidence {{ v.confidence }}</span>
+      </p>
+      <p class="verdict-summary">{{ v.summary }}</p>
       <p><strong>Root cause:</strong> {{ v.root_cause }}</p>
-      <p>{{ v.summary }}</p>
       {% if v.evidence|length %}
         <p><strong>Evidence</strong></p>
-        <ul>{% for e in v.evidence %}<li>{{ e.claim }} <span class="muted">({{ e.tool_call_id }})</span></li>{% endfor %}</ul>
+        <ul>{% for e in v.evidence %}<li>{{ e.claim }} <a class="muted" href="#{{ e.tool_call_id }}">({{ e.tool_call_id }})</a></li>{% endfor %}</ul>
       {% endif %}
       {% if v.next_checks|length %}
         <p><strong>Fix / next steps</strong></p>
@@ -50,16 +54,64 @@
         <p><strong>Ruled out</strong></p>
         <ul>{% for r in v.ruled_out %}<li>{{ r }}</li>{% endfor %}</ul>
       {% endif %}
-    {% elif inv.suggestion %}
-      <p><strong>Likely cause:</strong> {{ inv.suggestion.cause }}</p>
-      <p><strong>Immediate action:</strong> {{ inv.suggestion.immediate }}</p>
-      <p><strong>Proper fix:</strong> {{ inv.suggestion.fix }}</p>
-      <p class="note">From the playbook (config/playbook.yaml). The AI agent (build step 3) will confirm the real root cause with evidence.</p>
+      {% if v.blast_radius.services|length or v.blast_radius.user_impact %}
+        <p><strong>Blast radius:</strong> {{ v.blast_radius.services|join(", ") }}{% if v.blast_radius.user_impact %} · {{ v.blast_radius.user_impact }}{% endif %}</p>
+      {% endif %}
+      <p class="note">Investigated by the AI agent{% if v.model %} ({{ v.model }}){% endif %} in {{ v.duration_sec }} s with {{ v.tool_calls_used }} tool call{{ 's' if v.tool_calls_used != 1 }},
+        {{ v.tokens_used|comma }} tokens, {% if v.est_cost_usd > 0 %}about ${{ v.est_cost_usd|fixed(4) }}{% else %}no API cost{% endif %}. It can only read; check before acting.</p>
+      {% if ai.canInvestigate %}
+        <form method="post" action="/investigations/{{ inv.id }}/investigate" class="investigate"><button type="submit">Investigate again with AI</button></form>
+      {% endif %}
     {% else %}
-      <p class="muted">No playbook rule matches this alert yet. Add one to config/playbook.yaml,
-        or wait for the AI agent (build step 3) to investigate it.</p>
+      {% if ai.state == 'running' %}
+        <div class="ai-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ ai.percent }}" aria-label="AI investigation progress">
+          <p class="agent-status"><span class="spinner" aria-hidden="true"></span> <strong>AI investigating: {{ ai.percent }}%</strong> <span class="muted">· {{ ai.step }}</span></p>
+          <div class="bar"><span class="w-{{ ai.percent }}"></span></div>
+          <p class="note">{{ ai.reason }} The percentage is how much of its limits it has used; it usually finishes before 100%.</p>
+        </div>
+      {% elif ai.state == 'waiting' %}
+        <p class="agent-status"><span class="spinner" aria-hidden="true"></span> {{ ai.reason }}</p>
+      {% else %}
+        <p class="agent-reason"><strong>Not investigated by AI.</strong> <span class="muted">Reason: {{ ai.reason }}</span></p>
+      {% endif %}
+      {% if ai.canInvestigate %}
+        <form method="post" action="/investigations/{{ inv.id }}/investigate" class="investigate"><button type="submit">Investigate with AI</button></form>
+      {% endif %}
+      {% if inv.suggestion %}
+        <p><strong>Likely cause:</strong> {{ inv.suggestion.cause }}</p>
+        <p><strong>Immediate action:</strong> {{ inv.suggestion.immediate }}</p>
+        <p><strong>Proper fix:</strong> {{ inv.suggestion.fix }}</p>
+        <p class="note">From the playbook (config/playbook.yaml), until the AI agent confirms the real root cause with evidence.</p>
+      {% else %}
+        <p class="muted">No playbook rule matches this alert yet. Add one to config/playbook.yaml,
+          or let the AI agent investigate it.</p>
+      {% endif %}
     {% endif %}
   </section>
+
+  {% if inv.trace|length %}
+  <section class="card">
+    <h2>Investigation trace</h2>
+    <ol class="trace">
+      {% for step in inv.trace %}
+      <li id="{{ step.id }}" class="trace-step {{ 'trace-verdict' if step.tool == 'submit_verdict' }}">
+        <div class="trace-head">
+          <code class="trace-id">{{ step.id }}</code>
+          <strong>{{ step.tool }}</strong>
+          <span class="muted">{% if step.duration_ms %}{{ step.duration_ms }} ms{% endif %}{% if step.tokens %} · {{ step.tokens|comma }} tokens{% endif %}</span>
+        </div>
+        {% if step.note %}<p class="trace-note">{{ step.note }}</p>{% endif %}
+        {% if step.tool != 'submit_verdict' %}<code class="trace-args">{{ step.args|dump }}</code>{% endif %}
+        <details>
+          <summary>{{ 'Submitted verdict' if step.tool == 'submit_verdict' else 'Result' }}: {{ step.result_summary|truncate(110) }}</summary>
+          <pre>{{ step.args|dump(2) if step.tool == 'submit_verdict' else step.result_summary|pretty }}</pre>
+        </details>
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="note">Every result was redacted (emails, IPs, keys, tokens) and cut to about 4,000 characters before the model saw it.</p>
+  </section>
+  {% endif %}
 
   <section class="card">
     <h2>Details</h2>

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { LlmClient } from "../src/agent/llm.js";
 import { createApp } from "../src/app.js";
 import { loadRegistry } from "../src/registry.js";
 import { PROJECT_ROOT, loadSettings, type Settings } from "../src/settings.js";
@@ -26,10 +27,13 @@ export const golden = (name: string) => readJson(ROOT, "node", "test", "golden",
 /** The real config/sources.yaml, with test secrets. */
 export const testRegistry = () => loadRegistry(path.join(ROOT, "config", "sources.yaml"), TEST_SECRETS);
 
-/** An app whose settings ignore the developer's .env (memory only unless a database_url is given). */
-export async function makeApp(overrides: Partial<Settings> = {}) {
+/**
+ * An app whose settings ignore the developer's .env (memory only unless a database_url is given).
+ * The AI agent is off unless a test passes a scripted LLM: tests never call the real API.
+ */
+export async function makeApp(overrides: Partial<Settings> = {}, llm: LlmClient | null = null) {
   const settings = loadSettings({ database_url: "", demo_mode: false, ...overrides }, {});
-  return createApp({ registry: testRegistry(), settings });
+  return createApp({ registry: testRegistry(), settings, llm });
 }
 export type TestApp = Awaited<ReturnType<typeof makeApp>>;
 

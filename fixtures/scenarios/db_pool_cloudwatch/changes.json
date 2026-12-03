@@ -1,0 +1,16 @@
+[
+ {
+  "service": "orders-service",
+  "minutes": -1560,
+  "type": "deploy",
+  "description": "Deployed v3.4.1 (26 hours ago)",
+  "by": "deploy-bot"
+ },
+ {
+  "service": "reporting-service",
+  "minutes": -1100,
+  "type": "config",
+  "description": "invoice-export schedule moved from 02:00 to 05:00 UTC, workers raised from 4 to 12",
+  "by": "svc-reporting"
+ }
+]

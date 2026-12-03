@@ -1,0 +1,14 @@
+{
+ "source_id": "inhouse-app",
+ "payload": {
+  "title": "Payment reconciliation job crashed",
+  "service": "billing-service",
+  "description": "reconcile-payments exited with code 137 (OOMKilled) three times in a row",
+  "severity": "SEV2",
+  "fired_at": "2026-11-20T05:58:00Z",
+  "resource": "job/reconcile-payments",
+  "labels": {
+   "env": "prod"
+  }
+ }
+}

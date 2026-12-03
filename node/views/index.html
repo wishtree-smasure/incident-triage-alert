@@ -32,6 +32,6 @@
   <div id="live-region">
     {% include "_alerts.html" %}
   </div>
-  <script>{% include "_alerts.js" %}</script>
+  <script nonce="{{ csp_nonce }}">{% include "_alerts.js" %}</script>
   {% endif %}
 {% endblock %}

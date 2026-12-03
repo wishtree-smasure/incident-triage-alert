@@ -1,0 +1,80 @@
+[
+ {
+  "service": "billing-service",
+  "minutes": -40,
+  "level": "INFO",
+  "message": "reconcile-payments started: batch_size=unlimited (was 50000)"
+ },
+ {
+  "service": "billing-service",
+  "minutes": -35,
+  "level": "INFO",
+  "message": "Loaded 2,400,000 payment rows into memory for reconciliation"
+ },
+ {
+  "service": "billing-service",
+  "minutes": -31,
+  "level": "ERROR",
+  "message": "reconcile-payments killed: OOMKilled (memory limit 512Mi), exit code 137"
+ },
+ {
+  "service": "billing-service",
+  "minutes": -20,
+  "level": "ERROR",
+  "message": "reconcile-payments killed: OOMKilled (memory limit 512Mi), exit code 137"
+ },
+ {
+  "service": "billing-service",
+  "minutes": -2,
+  "level": "ERROR",
+  "message": "reconcile-payments killed: OOMKilled (memory limit 512Mi), exit code 137"
+ },
+ {
+  "service": "billing-service",
+  "minutes": -15,
+  "level": "WARN",
+  "message": "Invoice email to finance@shop.example delayed (notification-service slow)"
+ },
+ {
+  "service": "sample-shop",
+  "minutes": -10,
+  "level": "ERROR",
+  "message": "TypeError: 'NoneType' object is not subscriptable in apply_coupon() at sample_app/shop.py:50 (order without a coupon)"
+ },
+ {
+  "service": "sample-shop",
+  "minutes": -8,
+  "level": "ERROR",
+  "message": "TimeoutError: connection pool exhausted (20/20 in use) in get_db_connection() at sample_app/shop.py:55"
+ },
+ {
+  "service": "sample-shop",
+  "minutes": -6,
+  "level": "ERROR",
+  "message": "ValueError: could not convert string to float: '9,99' in shipping_cost() at sample_app/shop.py:61"
+ },
+ {
+  "service": "sample-shop",
+  "minutes": -4,
+  "level": "WARN",
+  "message": "Slow order processing: order 1007 took 2541 ms (limit 2000 ms)"
+ },
+ {
+  "service": "notification-service",
+  "minutes": -25,
+  "level": "ERROR",
+  "message": "SMTP auth failed for smtp.mailer.example (535 5.7.8 credentials rejected), password=Spring2026! from secret smtp-prod"
+ },
+ {
+  "service": "notification-service",
+  "minutes": -20,
+  "level": "WARN",
+  "message": "notifications queue depth 18,400 and rising (consumers paused after repeated SMTP failures)"
+ },
+ {
+  "service": "reporting-service",
+  "minutes": -30,
+  "level": "WARN",
+  "message": "/var/lib/reports 87% full: 412 export files older than 30 days not cleaned (retention job disabled)"
+ }
+]

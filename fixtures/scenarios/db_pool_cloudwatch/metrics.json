@@ -1,0 +1,352 @@
+{
+ "orders-service": {
+  "rds.DatabaseConnections": [
+   {
+    "minutes": -60,
+    "value": 60
+   },
+   {
+    "minutes": -55,
+    "value": 60
+   },
+   {
+    "minutes": -50,
+    "value": 60
+   },
+   {
+    "minutes": -45,
+    "value": 60
+   },
+   {
+    "minutes": -40,
+    "value": 60
+   },
+   {
+    "minutes": -35,
+    "value": 90
+   },
+   {
+    "minutes": -30,
+    "value": 120
+   },
+   {
+    "minutes": -25,
+    "value": 150
+   },
+   {
+    "minutes": -20,
+    "value": 180
+   },
+   {
+    "minutes": -15,
+    "value": 200
+   },
+   {
+    "minutes": -10,
+    "value": 200
+   },
+   {
+    "minutes": -5,
+    "value": 200
+   },
+   {
+    "minutes": 0,
+    "value": 200
+   },
+   {
+    "minutes": 5,
+    "value": 200
+   }
+  ],
+  "rds.DatabaseConnections.max": [
+   {
+    "minutes": -60,
+    "value": 200
+   },
+   {
+    "minutes": -55,
+    "value": 200
+   },
+   {
+    "minutes": -50,
+    "value": 200
+   },
+   {
+    "minutes": -45,
+    "value": 200
+   },
+   {
+    "minutes": -40,
+    "value": 200
+   },
+   {
+    "minutes": -35,
+    "value": 200
+   },
+   {
+    "minutes": -30,
+    "value": 200
+   },
+   {
+    "minutes": -25,
+    "value": 200
+   },
+   {
+    "minutes": -20,
+    "value": 200
+   },
+   {
+    "minutes": -15,
+    "value": 200
+   },
+   {
+    "minutes": -10,
+    "value": 200
+   },
+   {
+    "minutes": -5,
+    "value": 200
+   },
+   {
+    "minutes": 0,
+    "value": 200
+   },
+   {
+    "minutes": 5,
+    "value": 200
+   }
+  ],
+  "latency.p99_ms": [
+   {
+    "minutes": -60,
+    "value": 640
+   },
+   {
+    "minutes": -55,
+    "value": 640
+   },
+   {
+    "minutes": -50,
+    "value": 640
+   },
+   {
+    "minutes": -45,
+    "value": 640
+   },
+   {
+    "minutes": -40,
+    "value": 640
+   },
+   {
+    "minutes": -35,
+    "value": 640
+   },
+   {
+    "minutes": -30,
+    "value": 640
+   },
+   {
+    "minutes": -25,
+    "value": 640
+   },
+   {
+    "minutes": -20,
+    "value": 4100
+   },
+   {
+    "minutes": -15,
+    "value": 4100
+   },
+   {
+    "minutes": -10,
+    "value": 4100
+   },
+   {
+    "minutes": -5,
+    "value": 4100
+   },
+   {
+    "minutes": 0,
+    "value": 4100
+   },
+   {
+    "minutes": 5,
+    "value": 4100
+   }
+  ],
+  "rds.CPUUtilization_pct": [
+   {
+    "minutes": -60,
+    "value": 38
+   },
+   {
+    "minutes": -55,
+    "value": 38
+   },
+   {
+    "minutes": -50,
+    "value": 38
+   },
+   {
+    "minutes": -45,
+    "value": 38
+   },
+   {
+    "minutes": -40,
+    "value": 57
+   },
+   {
+    "minutes": -35,
+    "value": 57
+   },
+   {
+    "minutes": -30,
+    "value": 57
+   },
+   {
+    "minutes": -25,
+    "value": 57
+   },
+   {
+    "minutes": -20,
+    "value": 57
+   },
+   {
+    "minutes": -15,
+    "value": 57
+   },
+   {
+    "minutes": -10,
+    "value": 57
+   },
+   {
+    "minutes": -5,
+    "value": 57
+   },
+   {
+    "minutes": 0,
+    "value": 57
+   },
+   {
+    "minutes": 5,
+    "value": 57
+   }
+  ],
+  "cpu.utilization_pct": [
+   {
+    "minutes": -60,
+    "value": 33
+   },
+   {
+    "minutes": -55,
+    "value": 33
+   },
+   {
+    "minutes": -50,
+    "value": 33
+   },
+   {
+    "minutes": -45,
+    "value": 33
+   },
+   {
+    "minutes": -40,
+    "value": 33
+   },
+   {
+    "minutes": -35,
+    "value": 33
+   },
+   {
+    "minutes": -30,
+    "value": 33
+   },
+   {
+    "minutes": -25,
+    "value": 33
+   },
+   {
+    "minutes": -20,
+    "value": 33
+   },
+   {
+    "minutes": -15,
+    "value": 33
+   },
+   {
+    "minutes": -10,
+    "value": 33
+   },
+   {
+    "minutes": -5,
+    "value": 33
+   },
+   {
+    "minutes": 0,
+    "value": 33
+   },
+   {
+    "minutes": 5,
+    "value": 33
+   }
+  ],
+  "requests_per_min": [
+   {
+    "minutes": -60,
+    "value": 950
+   },
+   {
+    "minutes": -55,
+    "value": 950
+   },
+   {
+    "minutes": -50,
+    "value": 950
+   },
+   {
+    "minutes": -45,
+    "value": 950
+   },
+   {
+    "minutes": -40,
+    "value": 950
+   },
+   {
+    "minutes": -35,
+    "value": 950
+   },
+   {
+    "minutes": -30,
+    "value": 950
+   },
+   {
+    "minutes": -25,
+    "value": 950
+   },
+   {
+    "minutes": -20,
+    "value": 950
+   },
+   {
+    "minutes": -15,
+    "value": 950
+   },
+   {
+    "minutes": -10,
+    "value": 950
+   },
+   {
+    "minutes": -5,
+    "value": 950
+   },
+   {
+    "minutes": 0,
+    "value": 950
+   },
+   {
+    "minutes": 5,
+    "value": 950
+   }
+  ]
+ }
+}

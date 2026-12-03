@@ -1,0 +1,19 @@
+{
+ "source_id": "azure-prod",
+ "payload": {
+  "schemaId": "azureMonitorCommonAlertSchema",
+  "data": {
+   "essentials": {
+    "alertRule": "auth-gateway 401/403 rate high",
+    "severity": "Sev0",
+    "signalType": "Log",
+    "monitorCondition": "Fired",
+    "alertTargetIDs": [
+     "/subscriptions/0000/resourcegroups/rg-identity/providers/microsoft.insights/components/auth-gateway"
+    ],
+    "firedDateTime": "2026-11-19T09:30:12.345Z",
+    "description": "401/403 responses at 46% of requests (threshold 5%)"
+   }
+  }
+ }
+}

@@ -1,0 +1,16 @@
+[
+ {
+  "service": "checkout-api",
+  "minutes": -300,
+  "type": "feature_flag",
+  "description": "Enabled 'express-checkout-banner' for 10% of users (UI only)",
+  "by": "maria.lopez@shop.example"
+ },
+ {
+  "service": "checkout-api",
+  "minutes": -12,
+  "type": "deploy",
+  "description": "Deployed v2.14.0 (commit 9f3c2ab): saved-card fast path in PaymentClient.authorize; previous version v2.13.2",
+  "by": "deploy-bot"
+ }
+]

@@ -1,0 +1,294 @@
+{
+ "checkout-api": {
+  "http.5xx_rate_pct": [
+   {
+    "minutes": -60,
+    "value": 0.3
+   },
+   {
+    "minutes": -55,
+    "value": 0.3
+   },
+   {
+    "minutes": -50,
+    "value": 0.3
+   },
+   {
+    "minutes": -45,
+    "value": 0.3
+   },
+   {
+    "minutes": -40,
+    "value": 0.3
+   },
+   {
+    "minutes": -35,
+    "value": 0.3
+   },
+   {
+    "minutes": -30,
+    "value": 0.3
+   },
+   {
+    "minutes": -25,
+    "value": 0.3
+   },
+   {
+    "minutes": -20,
+    "value": 0.3
+   },
+   {
+    "minutes": -15,
+    "value": 0.3
+   },
+   {
+    "minutes": -10,
+    "value": 12.4
+   },
+   {
+    "minutes": -5,
+    "value": 12.4
+   },
+   {
+    "minutes": 0,
+    "value": 12.4
+   },
+   {
+    "minutes": 5,
+    "value": 12.4
+   }
+  ],
+  "latency.p95_ms": [
+   {
+    "minutes": -60,
+    "value": 420
+   },
+   {
+    "minutes": -55,
+    "value": 420
+   },
+   {
+    "minutes": -50,
+    "value": 420
+   },
+   {
+    "minutes": -45,
+    "value": 420
+   },
+   {
+    "minutes": -40,
+    "value": 420
+   },
+   {
+    "minutes": -35,
+    "value": 420
+   },
+   {
+    "minutes": -30,
+    "value": 420
+   },
+   {
+    "minutes": -25,
+    "value": 420
+   },
+   {
+    "minutes": -20,
+    "value": 420
+   },
+   {
+    "minutes": -15,
+    "value": 420
+   },
+   {
+    "minutes": -10,
+    "value": 910
+   },
+   {
+    "minutes": -5,
+    "value": 910
+   },
+   {
+    "minutes": 0,
+    "value": 910
+   },
+   {
+    "minutes": 5,
+    "value": 910
+   }
+  ],
+  "requests_per_min": [
+   {
+    "minutes": -60,
+    "value": 1785.03
+   },
+   {
+    "minutes": -55,
+    "value": 1806.85
+   },
+   {
+    "minutes": -50,
+    "value": 1826.6
+   },
+   {
+    "minutes": -45,
+    "value": 1838.36
+   },
+   {
+    "minutes": -40,
+    "value": 1838.57
+   },
+   {
+    "minutes": -35,
+    "value": 1827.19
+   },
+   {
+    "minutes": -30,
+    "value": 1807.62
+   },
+   {
+    "minutes": -25,
+    "value": 1785.77
+   },
+   {
+    "minutes": -20,
+    "value": 1768.19
+   },
+   {
+    "minutes": -15,
+    "value": 1760.18
+   },
+   {
+    "minutes": -10,
+    "value": 1764.15
+   },
+   {
+    "minutes": -5,
+    "value": 1778.9
+   },
+   {
+    "minutes": 0,
+    "value": 1800.0
+   },
+   {
+    "minutes": 5,
+    "value": 1821.1
+   }
+  ],
+  "cpu.utilization_pct": [
+   {
+    "minutes": -60,
+    "value": 39.49
+   },
+   {
+    "minutes": -55,
+    "value": 39.0
+   },
+   {
+    "minutes": -50,
+    "value": 39.48
+   },
+   {
+    "minutes": -45,
+    "value": 40.71
+   },
+   {
+    "minutes": -40,
+    "value": 42.08
+   },
+   {
+    "minutes": -35,
+    "value": 42.92
+   },
+   {
+    "minutes": -30,
+    "value": 42.82
+   },
+   {
+    "minutes": -25,
+    "value": 41.83
+   },
+   {
+    "minutes": -20,
+    "value": 40.44
+   },
+   {
+    "minutes": -15,
+    "value": 39.32
+   },
+   {
+    "minutes": -10,
+    "value": 39.02
+   },
+   {
+    "minutes": -5,
+    "value": 39.69
+   },
+   {
+    "minutes": 0,
+    "value": 41.0
+   },
+   {
+    "minutes": 5,
+    "value": 42.31
+   }
+  ],
+  "memory.utilization_pct": [
+   {
+    "minutes": -60,
+    "value": 63
+   },
+   {
+    "minutes": -55,
+    "value": 63
+   },
+   {
+    "minutes": -50,
+    "value": 63
+   },
+   {
+    "minutes": -45,
+    "value": 63
+   },
+   {
+    "minutes": -40,
+    "value": 63
+   },
+   {
+    "minutes": -35,
+    "value": 63
+   },
+   {
+    "minutes": -30,
+    "value": 63
+   },
+   {
+    "minutes": -25,
+    "value": 63
+   },
+   {
+    "minutes": -20,
+    "value": 63
+   },
+   {
+    "minutes": -15,
+    "value": 63
+   },
+   {
+    "minutes": -10,
+    "value": 63
+   },
+   {
+    "minutes": -5,
+    "value": 63
+   },
+   {
+    "minutes": 0,
+    "value": 63
+   },
+   {
+    "minutes": 5,
+    "value": 63
+   }
+  ]
+ }
+}

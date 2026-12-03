@@ -1,0 +1,23 @@
+[
+ {
+  "service": "billing-service",
+  "minutes": -180,
+  "type": "config",
+  "description": "reconcile-payments batch_size changed from 50000 to unlimited",
+  "by": "tom.berg@shop.example"
+ },
+ {
+  "service": "sample-shop",
+  "minutes": -90,
+  "type": "config",
+  "description": "SHIPPING_RATES express changed from '9.99' to '9,99' (locale formatting)",
+  "by": "lena.fischer@shop.example"
+ },
+ {
+  "service": "sample-shop",
+  "minutes": -200,
+  "type": "deploy",
+  "description": "Deployed v1.8.0: coupon field optional in the checkout form",
+  "by": "deploy-bot"
+ }
+]

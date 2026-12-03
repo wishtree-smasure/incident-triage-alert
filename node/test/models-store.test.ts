@@ -45,10 +45,10 @@ describe("investigation severity / level", () => {
     inv.verdict = VerdictSchema.parse(makeVerdict({ severity: "SEV1" }));
     expect([inv.severity, inv.level]).toEqual(["SEV1", "alert"]);
   });
-  it("saved JSON has the Python app's field names and reads back", () => {
+  it("saved JSON keeps the Python app's field names (plus agent_note) and reads back", () => {
     const inv = new Investigation({ id: "i", source_id: "s", service: "app", alert: makeAlert() });
     const json = JSON.parse(JSON.stringify(inv));
-    expect(Object.keys(json).sort()).toEqual(["alert", "created_at", "dedup_count", "id", "service", "source_id", "status", "suggestion", "trace", "verdict"]);
+    expect(Object.keys(json).sort()).toEqual(["agent_note", "alert", "created_at", "dedup_count", "id", "service", "source_id", "status", "suggestion", "trace", "verdict"]);
     expect(Investigation.fromJSON(JSON.stringify(inv)).alert.fired_at).toEqual(inv.alert.fired_at);
   });
   it("reads JSON written by the Python app (microseconds, Z suffix)", () => {

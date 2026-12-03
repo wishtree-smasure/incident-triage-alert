@@ -1,0 +1,28 @@
+[
+ {
+  "service": "auth-gateway",
+  "minutes": -20,
+  "name": "POST /oauth/token",
+  "status": "ok",
+  "duration_ms": 95,
+  "spans": "keyvault.getSecret 12ms (cached) > jwt.sign 3ms"
+ },
+ {
+  "service": "auth-gateway",
+  "minutes": -3,
+  "name": "POST /oauth/token",
+  "status": "error",
+  "duration_ms": 140,
+  "error": "401: signing key unavailable",
+  "spans": "keyvault.getSecret 118ms (403 Forbidden)"
+ },
+ {
+  "service": "auth-gateway",
+  "minutes": -1,
+  "name": "GET /userinfo",
+  "status": "error",
+  "duration_ms": 131,
+  "error": "401: signing key unavailable",
+  "spans": "keyvault.getSecret 120ms (403 Forbidden)"
+ }
+]

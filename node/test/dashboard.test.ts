@@ -109,9 +109,11 @@ describe("with all the sample alerts (several apps, all four sources)", () => {
     expect(page).toContain('<noscript><meta http-equiv="refresh" content="10"></noscript>');
   });
 
-  it("the detail page auto-refreshes while queued", async () => {
+  it("with the AI agent off, a queued alert says so and does not keep refreshing", async () => {
     const inv = client.state.store.newestFirst()[0];
-    expect(await get(client, `/investigations/${inv.id}`)).toContain('http-equiv="refresh" content="5"');
+    const page = await get(client, `/investigations/${inv.id}`);
+    expect(page).toContain("AI investigation is off");
+    expect(page).not.toContain('http-equiv="refresh"');
   });
 
   it("the detail page shows the AI verdict instead of the playbook", async () => {

@@ -35,4 +35,4 @@ sources:
     owner_team: platform
     secret_env: SRC_GENERIC_SECRET
     connector: mock
-    scenario: bad_deploy_datadog
+    scenario: inhouse_apps
