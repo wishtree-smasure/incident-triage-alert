@@ -116,8 +116,8 @@
   <section class="card">
     <h2>Details</h2>
     <dl class="facts">
-      <dt>Received</dt><dd>{{ inv.created_at|ymdhms }} UTC</dd>
-      <dt>Fired</dt><dd>{{ alert.fired_at|ymdhms }} UTC</dd>
+      <dt>Received</dt><dd>{{ inv.created_at|ymdhms }} {{ tz }}</dd>
+      <dt>Fired</dt><dd>{{ alert.fired_at|ymdhms }} {{ tz }}</dd>
       <dt>Application</dt><dd>{{ inv.service }}</dd>
       <dt>Source</dt><dd>{{ source_name }} ({{ alert.source_type }})</dd>
       {% if alert.resource %}<dt>Resource</dt><dd><code>{{ alert.resource }}</code></dd>{% endif %}

@@ -24,7 +24,7 @@ function writeRaw(text: string): string {
 
 it("shipped sources.yaml loads", () => {
   const registry = testRegistry();
-  expect(new Set(registry.sources.keys())).toEqual(new Set(["datadog-prod", "cloudwatch-prod", "azure-prod", "inhouse-app"]));
+  expect(new Set(registry.sources.keys())).toEqual(new Set(["datadog-prod", "cloudwatch-prod", "azure-prod", "inhouse-app", "azure-demo"]));
   expect(registry.get("datadog-prod")!.owner_team).toBe("payments");
   expect(registry.secretFor("datadog-prod")).toBe("dd-secret");
   expect(registry.get("unknown")).toBeUndefined();
@@ -59,7 +59,7 @@ it("display name falls back to id", () => {
 it("shipped sources have display names", () => {
   const registry = testRegistry();
   expect(new Set([...registry.sources.keys()].map((s) => registry.nameOf(s)))).toEqual(
-    new Set(["Datadog prod", "AWS prod", "Azure prod", "In-house logs"]));
+    new Set(["Datadog prod", "AWS prod", "Azure prod", "In-house logs", "Azure demo (live)"]));
 });
 
 it("unknown field is rejected", () => {

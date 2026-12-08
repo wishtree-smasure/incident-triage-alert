@@ -1,4 +1,4 @@
-{# API analysis tab. Variables: traffic_apps, app_rows, app, analysis #}
+{# API analysis tab. Variables: traffic_apps, app_rows, app, analysis, timeline, ranges, azure, from_azure #}
 
 {% macro health_badge(state) -%}
   <span class="health health-{{ state }}"><span class="health-icon" aria-hidden="true">{{ {'healthy': '✓', 'degraded': '▲', 'unhealthy': '✖'}[state] }}</span> {{ state|capitalize }}</span>
@@ -6,6 +6,73 @@
 {% macro ms(value) %}{{ value|comma }} ms{% endmacro %}
 {% macro pct(value, digits=1) %}{{ value|percent(digits) }}{% endmacro %}
 {% macro hour(h) %}{% if h == none %}—{% else %}{{ h|pad2 }}:00{% endif %}{% endmacro %}
+
+{% macro spike_chip(n, what='spike') -%}
+  <span class="spike-chip"><span aria-hidden="true">▲</span> {{ n }} {{ what }}{{ 's' if n != 1 }}</span>
+{%- endmacro %}
+
+{# The charts of a timeline (all three on the details page, calls only in the preview), on one time axis. #}
+{% macro tl_charts(t, label) %}
+    <div class="tl-scroll">
+    <div class="tl" tabindex="0" role="group"
+         aria-label="{{ label }}. Use the left and right arrow keys to read each point."
+         data-x0="{{ t.x0 }}" data-step="{{ t.step }}" data-width="{{ t.width }}" data-points="{{ t.points|json }}">
+      {% for s in t.series %}
+      <figure class="tl-series tl-{{ s.key }}">
+        <figcaption>
+          {{ s.title }}{% if s.n_spikes %} {{ spike_chip(s.n_spikes) }}{% endif %}
+          {% if s.legend|length %}
+          <span class="legend">{% for item in s.legend %}<span class="legend-item"><span class="key {{ item.cls }}" aria-hidden="true"></span>{{ item.label }}</span>{% endfor %}</span>
+          {% endif %}
+        </figcaption>
+        <svg viewBox="0 0 {{ t.width }} {{ s.height }}" role="img" aria-label="{{ s.title }} per {{ t.bucket_min }} minutes{% if s.n_spikes %}, {{ s.n_spikes }} spike{{ 's' if s.n_spikes != 1 }}{% endif %}">
+          {% for k in s.ticks %}
+          <line class="grid{{ ' base' if loop.first }}" x1="{{ t.x0 }}" x2="{{ t.x1 }}" y1="{{ k.y }}" y2="{{ k.y }}"/>
+          <text class="tick" x="{{ t.x0 - 8 }}" y="{{ k.y + 4 }}" text-anchor="end">{{ k.label }}</text>
+          {% endfor %}
+          {% if s.area %}<path class="area" d="{{ s.area }}"/>{% endif %}
+          {% if s.line2 %}<path class="line s2" d="{{ s.line2 }}" pathLength="1"/>{% endif %}
+          {% for pt in s.points2 %}<circle class="pt s2 dl-{{ pt.dl }}" cx="{{ pt.x }}" cy="{{ pt.y }}" r="2.5"/>{% endfor %}
+          {% if s.line %}<path class="line" d="{{ s.line }}" pathLength="1"/>{% endif %}
+          {% for pt in s.points %}<circle class="pt dl-{{ pt.dl }}" cx="{{ pt.x }}" cy="{{ pt.y }}" r="2.5"/>{% endfor %}
+          {% for b in s.bars %}<path class="col dl-{{ b.dl }}" d="{{ b.d }}"/>{% endfor %}
+          {% for b in s.bars2 %}<path class="col warn dl-{{ b.dl }}" d="{{ b.d }}"/>{% endfor %}
+          {% if s.last %}<circle class="end-dot" cx="{{ s.last.x }}" cy="{{ s.last.y }}" r="4"/>{% endif %}
+          {% for m in s.spikes %}
+          <g class="spike dl-{{ m.dl }}">
+            <circle class="halo" cx="{{ m.x }}" cy="{{ m.y }}" r="5"/>
+            <circle class="dot" cx="{{ m.x }}" cy="{{ m.y }}" r="5"/>
+            {% if m.label %}<text class="spike-label" x="{{ m.label_x }}" y="{{ m.label_y }}" text-anchor="{{ m.anchor }}">▲ {{ m.label }}</text>{% endif %}
+          </g>
+          {% endfor %}
+          <line class="cross" x1="0" x2="0" y1="{{ s.top - 10 }}" y2="{{ s.bottom }}"/>
+        </svg>
+      </figure>
+      {% endfor %}
+      <svg class="tl-axis" viewBox="0 0 {{ t.width }} 18" aria-hidden="true">
+        {% for k in t.ticks %}<text x="{{ k.x }}" y="13" text-anchor="{{ k.anchor }}">{{ k.label }}</text>{% endfor %}
+      </svg>
+      <div class="tl-tip" hidden></div>
+    </div>
+    </div>
+{% endmacro %}
+
+{% if azure %}
+{# One missed check is a hiccup (amber); two or more in a row is a problem (red). #}
+<p class="source-status{{ ' bad' if azure.ok == false and azure.failures > 1 }}{{ ' hiccup' if azure.ok == false and azure.failures <= 1 }}" role="status">
+  {% if azure.ok == none %}
+    <span class="spinner" aria-hidden="true"></span> Azure demo workspace: loading the first request logs…
+  {% elif azure.ok %}
+    <span class="live-dot" aria-hidden="true"></span> Azure demo workspace: live · {{ azure.apps|length }} application{{ 's' if azure.apps|length != 1 }}
+    ({{ azure.apps|join(', ') }}) · checked {{ azure.checked_at|hms }} {{ tz }}
+  {% else %}
+    <span aria-hidden="true">{{ '✖' if azure.failures > 1 else '▲' }}</span>
+    Azure demo workspace: {% if azure.failures > 1 %}the last {{ azure.failures }} checks failed{% else %}one check failed{% endif %}{% if azure.retry_sec %}, trying again in {{ azure.retry_sec }} seconds{% endif %}.
+    Reason: {{ azure.error }}.
+    {% if azure.last_ok_at %}The page shows the data up to the last good check, {{ azure.last_ok_at|hms }} {{ tz }}.{% else %}No check has worked since the app started; the page shows saved data.{% endif %}
+  {% endif %}
+</p>
+{% endif %}
 
 {# ---------------------------------------------------------------- applications #}
 <h2 class="section-title">Applications</h2>
@@ -36,13 +103,13 @@
 
 {% elif not app %}
 {# ---------------------------------------------------------------- all applications #}
-  <div class="table-wrap">
+  <div class="table-wrap apps-table">
     <table>
       <thead>
         <tr>
           <th>Application</th><th>Health</th><th class="num">API calls</th><th class="num">Avg</th>
           <th class="num">p95</th><th class="num">Server errors</th><th class="num">Client errors</th>
-          <th>Peak hour (UTC)</th><th>Busiest API</th><th class="num">Open alerts</th>
+          <th>Calls, latest 6 h</th><th>Busiest API</th><th class="num">Open alerts</th>
         </tr>
       </thead>
       <tbody>
@@ -55,10 +122,48 @@
           <td class="num">{{ ms(row.p95_ms) }}</td>
           <td class="num">{{ pct(row.error_rate) }}</td>
           <td class="num">{{ pct(row.client_error_rate) }}</td>
-          <td>{{ hour(row.peak_hour) }}</td>
+          <td class="trend">
+            {% if row.trend %}
+            <a class="spark-btn" href="{{ link(app=row.app) }}" aria-controls="peek-{{ loop.index }}"
+               data-peek="{{ row.app }}" title="Show this chart bigger">
+            <svg class="spark" viewBox="0 0 {{ row.trend.width }} {{ row.trend.height }}" width="{{ row.trend.width }}" height="{{ row.trend.height }}" role="img" aria-label="{{ row.trend.label }}">
+              <title>{{ row.trend.label }}</title>
+              <path class="spark-line" d="{{ row.trend.line }}" pathLength="1"/>
+              {% for d in row.trend.dots %}<circle class="spark-dot" cx="{{ d.x }}" cy="{{ d.y }}" r="3.5"/>{% endfor %}
+            </svg>
+            {% if row.trend.spikes %}{{ spike_chip(row.trend.spikes) }}{% endif %}
+            </a>
+            {% endif %}
+          </td>
           <td><code>{{ row.top_api }}</code></td>
           <td class="num">{{ row.open_alerts }}{% if row.show_stoppers %} <span class="stopper-pill">({{ row.show_stoppers }} SEV1)</span>{% endif %}</td>
         </tr>
+        {% if row.preview %}
+        {% set p = row.preview %}
+        <tr class="peek-row" id="peek-{{ loop.index }}" data-peek-row="{{ row.app }}" hidden>
+          <td colspan="10">
+            <div class="peek">
+              <div class="peek-head">
+                <div>
+                  <h3>{{ row.app }}: API calls, latest 6 hours of data</h3>
+                  <p class="tl-sub">
+                    {% if p.live %}<span class="live-dot" aria-hidden="true"></span> Live ·{% endif %}
+                    {{ p.period }} {{ tz }} · one point per {{ p.bucket_min }} minutes{% if not p.live %} · no newer calls recorded{% endif %}
+                  </p>
+                </div>
+                <a class="more-btn" href="{{ link(app=row.app) }}">More details <span aria-hidden="true">→</span></a>
+              </div>
+              <dl class="peek-facts">
+                <div><dt>API calls</dt><dd>{{ p.calls|comma }}</dd></div>
+                <div><dt>Busiest {{ p.bucket_min }} minutes</dt><dd>{{ p.peak|comma }} calls</dd></div>
+                <div><dt>Traffic spikes</dt><dd>{% if p.spikes %}<span aria-hidden="true">▲</span> {% endif %}{{ p.spikes }}</dd></div>
+                <div><dt>Server errors</dt><dd>{{ p.errors|comma }} <span class="muted">({{ pct(p.error_rate) }})</span></dd></div>
+              </dl>
+              {{ tl_charts(p, 'Chart of API calls for ' ~ row.app ~ ' over the latest 6 hours of data') }}
+            </div>
+          </td>
+        </tr>
+        {% endif %}
         {% endfor %}
         {% for row in quiet_apps %}
         <tr>
@@ -71,7 +176,9 @@
     </table>
   </div>
   <p class="note">Health: <strong>unhealthy</strong> if 5%+ server errors, p95 ≥ 2,000 ms, or an open show-stopper alert;
-    <strong>degraded</strong> if 1%+ server errors, p95 ≥ 800 ms, or 10%+ client errors on an API.</p>
+    <strong>degraded</strong> if 1%+ server errors, p95 ≥ 800 ms, or 10%+ client errors on an API.
+    <span aria-hidden="true">▲</span> marks a traffic spike: calls at 2.5× their usual level or more.
+    Click a trend line to see it bigger; "More details" opens everything about that application.</p>
 
 {% elif not analysis %}
   <div class="card empty">No API traffic recorded for <strong>{{ app }}</strong> yet.
@@ -81,6 +188,10 @@
 {# ---------------------------------------------------------------- one application #}
   {% set a = analysis %}{% set o = a.overview %}
   <h2 class="app-heading">{{ app }} {{ health_badge(o.health) }}</h2>
+  {% if from_azure %}
+  <p class="note source-note">Live from Azure Monitor's public demo workspace. Application Insights keeps a sample of a busy
+    application's requests, so the number of calls can be lower than the real traffic; rates and response times are not affected.</p>
+  {% endif %}
 
   <section class="tiles">
     <div class="tile"><div class="label">API calls</div><div class="value">{{ (o.calls)|comma }}</div><div class="hint">{{ a.calls_per_min|comma(1) }} per minute</div></div>
@@ -89,22 +200,140 @@
     <div class="tile"><div class="label">Availability</div><div class="value">{{ pct(a.availability, 2) }}</div><div class="hint">calls without a server error</div></div>
     <div class="tile"><div class="label">Server errors (5xx)</div><div class="value">{{ pct(o.error_rate) }}</div><div class="hint">{{ (a.status_groups['5xx'])|comma }} calls</div></div>
     <div class="tile"><div class="label">Client errors (4xx)</div><div class="value">{{ pct(o.client_error_rate) }}</div><div class="hint">{{ (a.status_groups['4xx'])|comma }} calls</div></div>
-    <div class="tile"><div class="label">Peak hour (UTC)</div><div class="value">{{ hour(o.peak_hour) }}</div><div class="hint">{{ (o.peak_count)|comma }} calls{% if a.spike %} · {{ a.spike|fixed(1) }}× average{% endif %}</div></div>
-    <div class="tile"><div class="label">Quietest hour (UTC)</div><div class="value">{{ hour(a.quiet_hour) }}</div><div class="hint">best maintenance window</div></div>
-    <div class="tile"><div class="label">Open alerts</div><div class="value">{{ a.open_alerts }}</div><div class="hint">{% if a.show_stoppers %}{{ a.show_stoppers }} show stopper{{ 's' if a.show_stoppers != 1 }} · {% endif %}<a href="{{ link(view=none) }}">see Alerts</a></div></div>
+    <div class="tile"><div class="label">Peak hour ({{ tz }})</div><div class="value">{{ hour(o.peak_hour) }}</div><div class="hint">{{ (o.peak_count)|comma }} calls{% if a.spike %} · {{ a.spike|fixed(1) }}× average{% endif %}</div></div>
+    <div class="tile"><div class="label">Quietest hour ({{ tz }})</div><div class="value">{{ hour(a.quiet_hour) }}</div><div class="hint">best maintenance window</div></div>
+    <div class="tile"><div class="label">Open alerts</div><div class="value">{{ a.open_alerts }}</div><div class="hint">{% if a.show_stoppers %}{{ a.show_stoppers }} show stopper{{ 's' if a.show_stoppers != 1 }} · {% endif %}<a href="{{ link(view=none, range=none) }}">see Alerts</a></div></div>
+  </section>
+
+  {# ---- traffic over time, with spikes #}
+  {% if timeline %}
+  {% set t = timeline %}
+  <section class="card tl-card">
+    <div class="tl-head">
+      <div>
+        <h2>Traffic over time</h2>
+        <p class="tl-sub">
+          {% if t.live %}<span class="live-dot" aria-hidden="true"></span> Live ·{% endif %}
+          {{ t.period }} {{ tz }} · one point per {{ t.bucket_min }} minute{{ 's' if t.bucket_min != 1 }}
+          {% if not t.live %}· no newer calls recorded{% endif %}
+        </p>
+      </div>
+      <nav class="seg-links" aria-label="Time range">
+        {% for r in ranges %}<a href="{{ link(range=r.key) }}" class="{{ 'active' if r.active }}"{% if r.active %} aria-current="true"{% endif %}>{{ r.label }}</a>{% endfor %}
+      </nav>
+    </div>
+
+    <p class="spike-summary">
+      {% if t.counts.total %}
+        <strong><span aria-hidden="true">▲</span> {{ t.counts.total }} spike{{ 's' if t.counts.total != 1 }}</strong> in the last {{ t.range_label }}:
+        {{ t.counts.calls }} in traffic, {{ t.counts.errors }} in server errors, {{ t.counts.p95 }} in p95 response time.
+      {% else %}
+        <strong>No spikes</strong> in the last {{ t.range_label }}: calls, server errors and p95 response time stayed near their usual level.
+      {% endif %}
+    </p>
+
+    {{ tl_charts(t, 'Charts of API calls, errors and response time over the last ' ~ t.range_label) }}
+    <p class="note">Times are Indian time ({{ tz }}). A dot with <span aria-hidden="true">▲</span> is a spike: at least 2.5× the usual level, which is the middle value of the 12 points before it.</p>
+
+    {% macro spike_table(rows) %}
+    <div class="table-wrap flat">
+      <table>
+        <thead><tr><th>Started ({{ tz }})</th><th>What</th><th class="num">Peak</th><th class="num">Usual</th><th class="num">Times usual</th><th class="num">Lasted</th></tr></thead>
+        <tbody>
+          {% for sp in rows %}
+          <tr>
+            <td>{{ sp.when }}</td>
+            <td><span class="spike-kind"><span aria-hidden="true">▲</span> {{ sp.what }}</span></td>
+            <td class="num">{{ sp.value }}</td>
+            <td class="num">{{ sp.usual }}</td>
+            <td class="num">{{ sp.ratio }}</td>
+            <td class="num">{{ sp.lasted }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endmacro %}
+    {% if t.spikes|length %}
+    <h3 class="tl-h3">{{ 'Latest spikes' if t.spikes|length > 6 else 'Spikes, newest first' }}</h3>
+    {{ spike_table(t.spikes.slice(0, 6)) }}
+    {% if t.spikes|length > 6 %}
+    <details class="chart-table" data-keep="spikes">
+      <summary>Show the {{ t.spikes|length - 6 }} earlier spike{{ 's' if t.spikes|length != 7 }}</summary>
+      {{ spike_table(t.spikes.slice(6)) }}
+    </details>
+    {% endif %}
+    {% endif %}
+
+    <details class="chart-table" data-keep="timeline">
+      <summary>Show as table</summary>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>From ({{ tz }})</th><th class="num">API calls</th><th class="num">Server errors</th><th class="num">Client errors</th><th class="num">Average</th><th class="num">p95</th></tr></thead>
+          <tbody>{% for row in t.table %}<tr><td>{{ row.time }}</td><td class="num">{{ row.calls|comma }}</td><td class="num">{{ row.errors|comma }}</td><td class="num">{{ row.client_errors|comma }}</td><td class="num">{% if row.avg_ms == none %}—{% else %}{{ ms(row.avg_ms) }}{% endif %}</td><td class="num">{% if row.p95_ms == none %}—{% else %}{{ ms(row.p95_ms) }}{% endif %}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+  {% endif %}
+
+  {# ---- how the calls were answered, and which APIs stand out #}
+  <section class="card">
+    <h2>How the calls were answered</h2>
+    {% if status_bar %}
+    <svg class="status-bar" viewBox="0 0 {{ status_bar.width }} {{ status_bar.height }}" role="img" aria-label="{{ status_bar.label }}">
+      {% for part in status_bar.parts %}
+      <g class="seg seg-{{ part.cls }} dl-{{ loop.index0 * 10 }}">
+        <title>{{ part.key }} {{ part.name }}: {{ part.count|comma }} calls ({{ part.share }})</title>
+        <rect x="{{ part.x }}" y="0" width="{{ part.w }}" height="{{ status_bar.height }}" rx="4"/>
+        {% if part.text %}<text x="{{ part.x + 8 }}" y="18">{{ part.text }}</text>{% endif %}
+      </g>
+      {% endfor %}
+    </svg>
+    <ul class="legend-list">
+      {% for part in status_bar.parts %}
+      <li><span class="key bar {{ part.cls }}" aria-hidden="true"></span>{{ part.key }} {{ part.name }} <strong>{{ part.count|comma }}</strong> <span class="muted">({{ part.share }})</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% macro ranking(title, rows, cls, empty) %}
+    <figure class="rank">
+      <figcaption>{{ title }}</figcaption>
+      {% if rows|length %}
+      <ol>
+        {% for r in rows %}
+        <li title="{{ r.hint }}">
+          <code class="rank-name">{{ r.name }}</code>
+          <span class="rank-track"><span class="rank-bar {{ cls }} w-{{ r.w }} dl-{{ loop.index0 * 8 }}"></span></span>
+          <span class="rank-val">{{ r.value }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="muted">{{ empty }}</p>
+      {% endif %}
+    </figure>
+    {% endmacro %}
+    <div class="rank-grid">
+      {{ ranking('Busiest APIs (calls)', ranked.busiest, '', 'No calls yet.') }}
+      {{ ranking('Slowest APIs (p95)', ranked.slowest, '', 'No calls yet.') }}
+      {{ ranking('Most server errors (calls failed)', ranked.failing, 'err', 'No API returned a server error.') }}
+    </div>
+    <p class="note">The top {{ ranked.busiest|length }} of {{ a.apis|length }} API{{ 's' if a.apis|length != 1 }}. Slowest counts APIs with at least 5 calls. Every API is in the table at the bottom of the page.</p>
   </section>
 
   {# ---- traffic by hour #}
   <section class="card">
-    <h2>API calls by hour of day (UTC)</h2>
+    <h2>API calls by hour of day ({{ tz }})</h2>
     {% set busiest = a.busiest %}
-    <div class="chart" role="img" aria-label="API calls per hour of day; busiest at {{ hour(o.peak_hour) }} UTC with {{ o.peak_count }} calls">
+    <div class="chart" role="img" aria-label="API calls per hour of day; busiest at {{ hour(o.peak_hour) }} {{ tz }} with {{ o.peak_count }} calls">
       <div class="chart-ymax">{{ (busiest)|comma }}</div>
       <div class="bars">
         {% for h in a.hourly %}
         <div class="bar-slot" data-tip="{{ h.hour|pad2 }}:00–{{ ((h.hour + 1) % 24)|pad2 }}:00 · {{ (h.calls)|comma }} calls">
           {% if h.hour == o.peak_hour %}<span class="bar-label">Peak</span>{% endif %}
-          <div class="bar h-{{ h.height }}"></div>
+          <div class="bar h-{{ h.height }} dl-{{ h.hour * 4 }}"></div>
         </div>
         {% endfor %}
       </div>
@@ -112,10 +341,10 @@
         {% for h in a.hourly %}<span>{{ h.hour|pad2 if h.hour % 3 == 0 else '' }}</span>{% endfor %}
       </div>
     </div>
-    <details class="chart-table">
+    <details class="chart-table" data-keep="hours">
       <summary>Show as table</summary>
       <table>
-        <thead><tr><th>Hour (UTC)</th><th class="num">API calls</th></tr></thead>
+        <thead><tr><th>Hour ({{ tz }})</th><th class="num">API calls</th></tr></thead>
         <tbody>{% for h in a.hourly %}<tr><td>{{ h.hour|pad2 }}:00</td><td class="num">{{ (h.calls)|comma }}</td></tr>{% endfor %}</tbody>
       </table>
     </details>
@@ -145,17 +374,17 @@
   {# ---- per API #}
   <h2 class="section-title">APIs by number of calls</h2>
   <div class="table-wrap">
-    <table>
+    <table class="apis-table">
       <thead>
         <tr>
           <th>API</th><th class="num">Calls</th><th class="num">Share</th><th class="num">Avg</th><th class="num">p95</th>
-          <th class="num">5xx</th><th class="num">4xx</th><th>Health</th><th>Peak (UTC)</th><th>Cacheable?</th><th>Actions</th>
+          <th class="num">5xx</th><th class="num">4xx</th><th>Health</th><th>Peak ({{ tz }})</th><th>Cacheable?</th><th>Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for api in a.apis %}
         <tr>
-          <td><code>{{ api.method }} {{ api.path }}</code></td>
+          <td class="api-name" title="{{ api.method }} {{ api.path }}"><code>{{ api.method }} {{ api.path }}</code></td>
           <td class="num">{{ (api.calls)|comma }}</td>
           <td class="num">{{ pct(api.share, 0) }}</td>
           <td class="num">{{ ms(api.avg_ms) }}</td>
@@ -171,5 +400,5 @@
       </tbody>
     </table>
   </div>
-  <p class="note">Hover "Cacheable?" or an action for the details. Hours are UTC (IST = UTC + 5:30).</p>
+  <p class="note">Hover "Cacheable?" or an action for the details. Times are Indian time ({{ tz }}, UTC + 5:30).</p>
 {% endif %}

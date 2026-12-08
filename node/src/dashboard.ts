@@ -44,10 +44,13 @@ export interface Filters {
   source: string | null;
   level: "alert" | "warning" | null;
   q: string | null;
+  /** API analysis: the time range of the traffic charts (1h / 6h / 24h); null = the default. */
+  range?: string | null;
 }
 
 export function build(everything: Investigation[], registry: Registry, filters: Filters) {
   const { view, app, source, level } = filters;
+  const range = filters.range ?? null;
   // Show stoppers are always shown, whatever filter is selected.
   const showStoppers = everything.filter((i) => i.severity === "SEV1").sort(byPriority);
 
@@ -78,7 +81,7 @@ export function build(everything: Investigation[], registry: Registry, filters: 
 
   /** A dashboard URL with some filters changed; called from templates as link(app=none, ...). */
   function link(changes: Record<string, unknown> = {}): string {
-    const params: Record<string, unknown> = { view, app, source, level, q };
+    const params: Record<string, unknown> = { view, app, source, level, q, range };
     for (const [k, v] of Object.entries(changes)) if (k !== "__keywords") params[k] = v;
     const query = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v) query.set(k, String(v));

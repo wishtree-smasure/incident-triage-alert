@@ -31,7 +31,7 @@ describe("Content-Security-Policy (no chat widget: strictest)", () => {
   });
   afterAll(() => app.close());
 
-  const pages = () => ["/", "/?partial=1", "/?view=analysis", "/?view=analysis&app=shop", `/investigations/${invId}`, "/investigations/missing"];
+  const pages = () => ["/", "/?partial=1", "/?view=analysis", "/?view=analysis&app=shop", "/?view=analysis&app=shop&range=24h", `/investigations/${invId}`, "/investigations/missing"];
 
   it("every page has a nonce policy that its own scripts and styles carry", async () => {
     for (const url of pages()) {
@@ -59,10 +59,22 @@ describe("Content-Security-Policy (no chat widget: strictest)", () => {
 
   it("bar charts and the progress bar use size classes that the stylesheet defines", async () => {
     const page = (await app.inject("/?view=analysis&app=shop")).body;
-    const classes = [...page.matchAll(/class="bar (h-\d+)"/g)].map((m) => m[1]);
+    const classes = [...page.matchAll(/class="bar (h-\d+) (dl-\d+)"/g)];
     expect(classes.length).toBe(24);
-    for (const c of new Set(classes)) expect(page).toContain(`.${c} { height: ${c.slice(2)}%; }`);
+    for (const c of new Set(classes.map((m) => m[1]))) expect(page).toContain(`.${c} { height: ${c.slice(2)}%; }`);
+    // dl-N: the left-to-right stagger of the entrance animation, also a class and not a style attribute
+    for (const c of new Set(classes.map((m) => m[2]))) expect(page).toContain(`.${c} { animation-delay: ${Number(c.slice(3)) * 12}ms; }`);
     expect(page).toContain(".w-37 { width: 37%; }");
+  });
+
+  it("the traffic charts are SVG with classes only, and the live update returns just that part of the page", async () => {
+    const page = (await app.inject("/?view=analysis&app=shop")).body;
+    expect(page).toContain('<svg viewBox="0 0 1040 170"');
+    expect(page).not.toMatch(/<(svg|path|circle|line|text|g)\b[^>]*\sstyle=/);
+    const part = await app.inject("/?view=analysis&app=shop&partial=1");
+    expect(part.body).not.toContain("<html");
+    expect(part.body).toContain("Traffic over time");
+    expect(policyNonce(part.headers["content-security-policy"])).toBeTruthy();
   });
 
   it("the nonce is new on every request", async () => {

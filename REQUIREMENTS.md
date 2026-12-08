@@ -67,9 +67,12 @@ incident-triage-alert/
       analysis.ts           # API analysis
       location.ts           # file / folder / line from stack traces
       logwatch.ts           # log watcher
+      azurewatch.ts         # polls Azure Monitor Logs: request logs -> API calls, spikes -> alerts
+      charts.ts             # traffic over time, spike detection, SVG chart geometry
+      localtime.ts          # the time zone the pages show (Indian time); data stays in UTC
       demo.ts               # DEMO_MODE
       redact.ts             # PII redaction
-      connectors/           # base, mock; datadog, azure, aws: read-only (planned)
+      connectors/           # base, mock, azure (Azure Monitor Logs, KQL); datadog, aws: read-only (planned)
       agent/                # bounded investigation loop, prompts, tools, LLM client, runner
       routing/              # router, teams, console (planned)
     views/                  # Nunjucks templates
@@ -86,7 +89,7 @@ incident-triage-alert/
 - Return `202 Accepted` with `investigation_id` immediately; run the investigation as a background task.
 
 ### FR2 — Source Registry (`config/sources.yaml`)
-Each entry: `id`, `type` (`azure_monitor | cloudwatch | datadog | generic`), `service`, `owner_team`, `secret_env`, `connector` (`mock | real`), `scenario` (for mock). Validated with zod at startup; bad config fails fast with a clear error. Adding a source = YAML change only.
+Each entry: `id`, `type` (`azure_monitor | cloudwatch | datadog | generic`), `service`, `owner_team`, `secret_env`, `connector` (`mock | azure_logs | real`), `scenario` (for mock). A source with connector `azure_logs` is polled by the app (it reads Azure Monitor Logs with KQL); it may leave out `secret_env`, and then nothing can be posted to it. Validated with zod at startup; bad config fails fast with a clear error. Adding a source = YAML change only.
 
 ### FR3 — Normalize
 Each normalizer maps its payload to:
@@ -144,6 +147,7 @@ Rules match on `service` and `severity` → destinations: `teams` (incoming webh
 - `GET /` — table of investigations: time, source, service, severity, status, duration.
 - `GET /investigations/{id}` — verdict card + step-by-step reasoning trace (each tool call, args, result excerpt). Auto-refresh while running.
 - `GET /health`.
+- `GET /?view=analysis` — API analysis per application: health, a trend line per application that opens a bigger chart, traffic over time with spikes (calls, server and client errors, p95 and average; `range=1h|6h|24h`), status codes and ranked APIs as charts, calls by hour of day, optimisation advice. Updates in place every 30 seconds.
 
 ### FR11 — Simulator
 `npm run simulate -- <scenario> [--source <id>] [--repeat N]` (in `node/`) builds the scenario's alert payload in the correct vendor format, signs it, and POSTs it. `--repeat 3` demonstrates dedup.

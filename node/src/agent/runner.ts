@@ -200,7 +200,7 @@ export class InvestigationRunner {
       if (!source) throw new Error(`unknown source ${inv.source_id}`);
       const verdict = await investigate(inv, {
         llm: this.deps.llm!,
-        connector: connectorFor(source, inv.alert.fired_at),
+        connector: connectorFor(source, inv.alert.fired_at, settings),
         sourceName: registry.nameOf(source.id),
         maxToolCalls: settings.max_tool_calls,
         maxSeconds: settings.max_investigation_sec,

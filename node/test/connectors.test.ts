@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { connectorFor } from "../src/connectors/index.js";
 import { MockConnector, SCENARIOS_DIR } from "../src/connectors/mock.js";
+import { loadSettings } from "../src/settings.js";
 import { testRegistry } from "./helpers.js";
 
 const FIRED = new Date("2026-11-19T10:00:00Z");
@@ -13,6 +14,7 @@ const mock = (scenario = "bad_deploy_datadog") => new MockConnector(scenario, FI
 
 it("every registered mock source has a scenario with all six data files and an alert", () => {
   for (const source of testRegistry().sources.values()) {
+    if (source.connector !== "mock") continue; // e.g. the polled Azure demo source reads live logs
     for (const kind of ["alert", "logs", "metrics", "traces", "audit", "changes"]) {
       expect(fs.existsSync(path.join(SCENARIOS_DIR, source.scenario!, `${kind}.json`)), `${source.scenario}/${kind}`).toBe(true);
     }
@@ -78,5 +80,5 @@ it("recent changes look back the given hours from the alert", async () => {
 it("an unknown scenario or a real connector is refused", () => {
   expect(() => mock("nope")).toThrow(/unknown mock scenario/);
   const source = { ...testRegistry().get("datadog-prod")!, connector: "real" as const };
-  expect(() => connectorFor(source, FIRED)).toThrow(/not available yet/);
+  expect(() => connectorFor(source, FIRED, loadSettings({}, {}))).toThrow(/not available yet/);
 });

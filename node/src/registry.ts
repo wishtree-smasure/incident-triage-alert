@@ -15,12 +15,15 @@ export const SourceSchema = z
     type: z.enum(["azure_monitor", "cloudwatch", "datadog", "generic"]),
     service: z.string(),
     owner_team: z.string(),
-    secret_env: z.string(),
-    connector: z.enum(["mock", "real"]).default("mock"),
+    // The env var holding the webhook's HMAC secret. A source the app polls itself (no webhook) has none.
+    secret_env: z.string().optional(),
+    // mock: scenario files; azure_logs: live Azure Monitor Logs (KQL); real: not built yet.
+    connector: z.enum(["mock", "real", "azure_logs"]).default("mock"),
     scenario: z.string().nullable().default(null),
   })
   .strict()
-  .refine((s) => s.connector !== "mock" || !!s.scenario, "'scenario' is required when connector is 'mock'");
+  .refine((s) => s.connector !== "mock" || !!s.scenario, "'scenario' is required when connector is 'mock'")
+  .refine((s) => !!s.secret_env || s.connector === "azure_logs", "'secret_env' is required (only a polled source, connector 'azure_logs', has no webhook)");
 export type Source = z.infer<typeof SourceSchema>;
 
 export class Registry {
@@ -30,9 +33,10 @@ export class Registry {
   constructor(sources: Source[], env: Record<string, string | undefined> = process.env) {
     this.sources = new Map(sources.map((s) => [s.id, s]));
     if (this.sources.size !== sources.length) throw new RegistryError("sources.yaml has duplicate source ids");
-    const missing = sources.filter((s) => !env[s.secret_env]).map((s) => s.secret_env);
+    const withSecret = sources.filter((s) => s.secret_env);
+    const missing = withSecret.filter((s) => !env[s.secret_env!]).map((s) => s.secret_env);
     if (missing.length) throw new RegistryError(`missing secret env vars: ${missing.join(", ")}`);
-    this.secrets = new Map(sources.map((s) => [s.id, env[s.secret_env] as string]));
+    this.secrets = new Map(withSecret.map((s) => [s.id, env[s.secret_env!] as string]));
   }
 
   get(sourceId: string): Source | undefined {
@@ -44,9 +48,14 @@ export class Registry {
     return source ? source.name || source.id : sourceId;
   }
 
+  /** False for a source the app polls itself: it has no secret, so nothing can be posted to it. */
+  acceptsWebhooks(sourceId: string): boolean {
+    return this.secrets.has(sourceId);
+  }
+
   secretFor(sourceId: string): string {
     const secret = this.secrets.get(sourceId);
-    if (secret === undefined) throw new RegistryError(`unknown source ${sourceId}`);
+    if (secret === undefined) throw new RegistryError(`no webhook secret for source ${sourceId}`);
     return secret;
   }
 }

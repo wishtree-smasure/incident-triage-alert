@@ -26,7 +26,8 @@ python ../sample_app/shop.py             # sample app writing sample_app/logs/sh
 npm run watch-logs                       # send its errors and API calls to the app
 ```
 
-Or set `DEMO_MODE=true` and the app does all of that by itself.
+Or set `DEMO_MODE=true` and the app does all of that by itself. `AZURE_DEMO=true` adds live Azure
+applications (see [Live Azure data](#live-azure-data-no-account-needed)).
 
 Production: `npm run build && npm start`, or the [Dockerfile](Dockerfile) at the repository root.
 
@@ -69,6 +70,60 @@ LLM_PROVIDER=ollama OLLAMA_MODEL=qwen3:8b npm run dev   # OLLAMA_URL defaults to
 - Smaller models are weaker at multi-step investigation than Claude: expect more "inconclusive" verdicts.
   The same checks apply (evidence must cite real tool calls; caps; redaction).
 
+## Live Azure data (no account needed)
+
+Set `AZURE_DEMO=true` and the app reads Azure Monitor's public demo workspace: a Log Analytics
+workspace with live sample applications (`Fabrikam-App`, `ch1-loadfunc`, `petclinic`, ...) that Microsoft
+opens to everyone with the key `DEMO_KEY`. Nobody sends alerts from it, so the app polls it every
+60 seconds (`AZURE_POLL_SEC`):
+
+- **API analysis:** new request logs are added as API calls, so the Azure applications appear with real,
+  live traffic. The first poll loads the last 24 hours (`AZURE_BACKFILL_HOURS`).
+- **Alerts:** the last 5 minutes are compared with the hour before, per application, and raised on the
+  `azure-demo` source: an exception at 2.5x its usual rate or a new kind of exception (SEV2),
+  20%+ of requests failing (SEV2) or 50%+ (SEV1), and a p95 response time of 2 s or more that is twice
+  the hour before (SEV3). Exception alerts carry the file and line from the stack trace. A spike that
+  keeps going is raised again every 15 minutes and merged into the open alert as a repeat.
+- **AI investigation:** alerts from this source are investigated against the same workspace. The six
+  read-only tools run as KQL queries ([node/src/connectors/azure.ts](node/src/connectors/azure.ts)).
+
+To show only these applications, also set `HIDE_SAMPLE_APPS=true`: the sample shop and the six
+applications of the sample alerts are left out of both tabs, and the sample shop is not run (even
+with `DEMO_MODE=true`). Nothing is deleted; remove the setting and they are shown again.
+
+Limits: the demo workspace has no Activity Log, so "who changed what" is not available. The agent is
+told so explicitly instead of getting an empty list, so it cannot conclude that nothing changed.
+Application Insights samples busy applications, so call counts in the API analysis can be lower than
+the real traffic (alert counts add up the sampling weight, like the Azure portal).
+
+The `azure-demo` source has no webhook and no secret: `POST /hooks/azure-demo` is refused. To read your
+own workspace later, the connector needs Entra ID sign-in instead of the demo key (not built yet).
+
+## API analysis: traffic over time and spikes
+
+The applications table shows a small trend line of each application's calls, with the number of
+traffic spikes. Click the trend line to open a bigger chart under the row, with four figures (calls,
+busiest 5 minutes, traffic spikes, server errors). "More details" there opens the application's page.
+
+The application's page shows the five figures of the table as charts:
+
+- "Traffic over time", on one time axis for the last 1, 6 or 24 hours (`?range=1h|6h|24h`): API
+  calls as a line, server errors (5xx) and client errors (4xx) as stacked bars, and p95 and average
+  response time as two lines.
+- "How the calls were answered": one bar split by status group (2xx, 3xx, 4xx, 5xx), and the
+  busiest, the slowest and the most failing APIs as ranked bars.
+
+A spike is a point at least 2.5x the usual level, where usual is the middle value (median) of the
+12 points before it. Spikes are marked on the charts and listed under them.
+
+Every time on the pages (alerts, charts, peak and quiet hours) is Indian time (IST, UTC + 5:30).
+Data is still stored and exchanged in UTC; the zone that is shown is set in
+[node/src/localtime.ts](node/src/localtime.ts).
+
+The charts are SVG drawn by the server and animate once when the page opens (not at all with the
+"reduce motion" setting). The view then updates in place every 30 seconds. Every number is also
+available by hovering, with the arrow keys, and under "Show as table".
+
 ## Saved data
 
 Alerts, API calls and repeat counts are saved to the database in `DATABASE_URL` and loaded
@@ -87,6 +142,7 @@ demo's sample shop). Set these environment variables on the web service:
 - `DATABASE_URL`: the Postgres connection string (Render Postgres "Internal Database URL", or e.g. Neon)
 - `DEMO_MODE=true`: runs the sample shop and log watcher inside the app, and on the first start
   loads the sample alerts and 24 hours of API traffic for every sample application.
+- `AZURE_DEMO=true`: live alerts and API traffic from Azure Monitor's public demo workspace. No secret needed.
 - `ANTHROPIC_API_KEY`: turns on the AI investigation (or `LLM_PROVIDER=ollama` with `OLLAMA_URL` pointing at
   an Ollama server that Render can reach). With demo mode, mind `MAX_INVESTIGATIONS_PER_HOUR`:
   every new alert is investigated, and each investigation is billed.

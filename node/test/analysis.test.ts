@@ -2,11 +2,12 @@
 
 import { describe, expect, it } from "vitest";
 import { analyzeApp, apiName, cacheability, health, overviewOfApps, percentile, summarize } from "../src/analysis.js";
+import { zone } from "../src/localtime.js";
 import { ApiCallSchema, Investigation, type ApiCall } from "../src/models.js";
 
 const T0 = Date.UTC(2026, 10, 23, 0, 0);
 function call({ path = "/products", method = "GET", status = 200, ms = 50, hour = 12, app = "shop", minute = 0 } = {}): ApiCall {
-  return ApiCallSchema.parse({ app, method, path, status, duration_ms: ms, time: new Date(T0 + hour * 3600_000 + minute * 60_000) });
+  return ApiCallSchema.parse({ app, method, path, status, duration_ms: ms, time: new Date(T0 + hour * 3600_000 + minute * 60_000 - zone.offsetMin * 60_000) }); // `hour` is on the local clock (IST)
 }
 const times = (n: number, c: ApiCall) => Array.from({ length: n }, () => c);
 const alertFor = (app: string, severity: string | null, status = "queued") => new Investigation({
@@ -106,7 +107,7 @@ describe("one application", () => {
     const calls = [...Array.from({ length: 24 }, (_, h) => call({ hour: h })), ...times(30, call({ hour: 13 }))];
     const recs = analyzeApp("shop", calls, []).recommendations;
     expect(recs[0].api).toBe("Whole application");
-    expect(recs[0].text).toContain("13:00 UTC");
+    expect(recs[0].text).toContain("13:00 IST");
   });
 
   it("calls per minute and availability", () => {

@@ -36,3 +36,13 @@ sources:
     secret_env: SRC_GENERIC_SECRET
     connector: mock
     scenario: inhouse_apps
+
+  # Azure Monitor's public demo workspace (live sample apps). Nobody sends alerts from it, so the
+  # app polls it (AZURE_DEMO=true): this source has no webhook and no secret. "service" is only a
+  # fallback; each alert carries the Azure application it is about (e.g. Fabrikam-App).
+  - id: azure-demo
+    name: Azure demo (live)
+    type: azure_monitor
+    service: azure-demo
+    owner_team: platform
+    connector: azure_logs

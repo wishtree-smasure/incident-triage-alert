@@ -10,7 +10,7 @@
     {% for inv in show_stoppers %}
     <a class="stopper" href="/investigations/{{ inv.id }}">
       <span class="stopper-title">{{ inv.alert.title }}</span>
-      <span class="stopper-meta">{{ inv.service }} · {{ source_name(inv.source_id) }} · <time datetime="{{ inv.created_at|iso }}">{{ inv.created_at|hms }} UTC</time>{% if inv.dedup_count > 1 %} · seen {{ inv.dedup_count }}×{% endif %}</span>
+      <span class="stopper-meta">{{ inv.service }} · {{ source_name(inv.source_id) }} · <time datetime="{{ inv.created_at|iso }}">{{ inv.created_at|hms }} {{ tz }}</time>{% if inv.dedup_count > 1 %} · seen {{ inv.dedup_count }}×{% endif %}</span>
       <span class="stopper-action"><strong>Immediate action:</strong>
         {% if inv.suggestion %}{{ inv.suggestion.immediate }}{% else %}No playbook match: page the {{ inv.service }} on-call owner now.{% endif %}</span>
     </a>
@@ -67,7 +67,7 @@
           <span class="badge {{ inv.level }}">{{ inv.severity or '?' }}</span>
           <span class="item-main">
             <span class="item-title">{{ inv.alert.title }}</span>
-            <span class="item-meta">{{ inv.service }} · {{ source_name(inv.source_id) }} · <time datetime="{{ inv.created_at|iso }}">{{ inv.created_at|hms }} UTC</time></span>
+            <span class="item-meta">{{ inv.service }} · {{ source_name(inv.source_id) }} · <time datetime="{{ inv.created_at|iso }}">{{ inv.created_at|hms }} {{ tz }}</time></span>
           </span>
           {% set ai = ai_status(inv) %}
           {% if ai.state == 'running' or ai.state == 'waiting' %}<span class="ai-chip ai-{{ ai.state }}" title="{{ ai.reason }}">{{ ai.label }}</span>{% endif %}

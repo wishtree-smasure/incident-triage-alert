@@ -43,9 +43,20 @@ const SettingsSchema = z.object({
   // The WishAI chat widget's script, added to every page; empty = no widget. Its origin is allowed by
   // the Content-Security-Policy (script, API calls, and inline styles, which the widget needs).
   chat_widget_url: z.string().default("https://wishai-tfv2.onrender.com/widget.js"),
+  // Azure Monitor's public demo workspace (live sample apps, no account needed). When on, the app polls
+  // it: request logs feed the API analysis, and exception / failure / slow-response spikes become alerts.
+  azure_demo: bool.default(false),
+  azure_logs_url: z.string().default("https://api.loganalytics.io/v1"),
+  azure_logs_workspace: z.string().default("DEMO_WORKSPACE"),
+  azure_logs_api_key: z.string().default("DEMO_KEY"), // Microsoft's documented public demo key, not a secret
+  azure_poll_sec: int.default(60),
+  azure_backfill_hours: int.default(24), // request logs loaded on the first poll
   // Where alerts and API calls are saved (see db.ts). Empty = memory only.
   database_url: z.string().default("sqlite:///data/triage.db"),
   demo_mode: bool.default(false), // run the sample shop + log watcher with the app (for a deployed demo)
+  // Leave the sample applications (the sample shop and the six applications of the sample alerts) out of
+  // both tabs, and do not run the sample shop: e.g. to show only the live Azure applications.
+  hide_sample_apps: bool.default(false),
   sources_path: z.string().default(path.join(PROJECT_ROOT, "config", "sources.yaml")),
   playbook_path: z.string().default(path.join(PROJECT_ROOT, "config", "playbook.yaml")),
 });

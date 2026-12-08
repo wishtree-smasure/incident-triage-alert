@@ -124,6 +124,9 @@ export class Random {
   }
 }
 
+/** The applications that exist only as samples: the sample shop and the six of the sample alerts. */
+export const SAMPLE_APPS: ReadonlySet<string> = new Set(Object.keys(APPS));
+
 /** Distance on a 24-hour clock: 23:00 and 01:00 are 2 hours apart. */
 export function hoursApart(a: number, b: number): number {
   return Math.min(Math.abs(a - b), 24 - Math.abs(a - b));

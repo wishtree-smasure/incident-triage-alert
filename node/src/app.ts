@@ -7,12 +7,16 @@ import nunjucks from "nunjucks";
 import type { LlmClient } from "./agent/llm.js";
 import { InvestigationRunner } from "./agent/runner.js";
 import { analyzeApp, openAlerts, overviewOfApps, type AppAnalysis } from "./analysis.js";
+import { AzureWatcher } from "./azurewatch.js";
+import { previewView, RANGES, rangeKey, rankedApis, sparkline, statusBar, timelineView, type TimelineView } from "./charts.js";
+import { azureLogsClient } from "./connectors/azure.js";
 import * as dashboard from "./dashboard.js";
 import { openDatabase, type Database } from "./db.js";
 import { DedupCache, fingerprint } from "./dedup.js";
 import * as demo from "./demo.js";
+import { local, zone } from "./localtime.js";
 import { codeLocation } from "./location.js";
-import { ApiCallBatchSchema, Investigation, type ApiCall } from "./models.js";
+import { ApiCallBatchSchema, Investigation, type ApiCall, type NormalizedAlert } from "./models.js";
 import { normalize, NormalizationError } from "./normalizers/index.js";
 import { loadPlaybook, suggest, type Rule } from "./playbook.js";
 import { comma, fixed, pad2, percent } from "./pyformat.js";
@@ -21,6 +25,7 @@ import { isValidSignature } from "./security.js";
 import { loadDotenv, loadSettings, NODE_ROOT, PROJECT_ROOT, type Settings } from "./settings.js";
 import { InvestigationStore, MAX_ITEMS } from "./store.js";
 import { TrafficStore } from "./traffic.js";
+import { SAMPLE_APPS } from "./trafficgen.js";
 
 export interface AppState {
   settings: Settings;
@@ -31,6 +36,16 @@ export interface AppState {
   store: InvestigationStore;
   traffic: TrafficStore;
   runner: InvestigationRunner;
+  /** Takes one alert in: merges a repeat into the open alert, or starts a new investigation. */
+  ingest: (source: Source, alert: NormalizedAlert) => Promise<IngestResult>;
+  /** The Azure demo poller (AZURE_DEMO=true), once the server is listening. */
+  azure: AzureWatcher | null;
+}
+
+export interface IngestResult {
+  investigation_id: string;
+  deduplicated: boolean;
+  dedup_count: number;
 }
 
 declare module "fastify" {
@@ -51,11 +66,13 @@ function jsonBody(body: Buffer): unknown {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const hms = (d: Date) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-const ymd = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+// Shown on the local clock (see localtime.ts); `iso` stays UTC for the machine-readable datetime attribute.
+const hms = (d: Date) => { const l = local(d); return `${pad(l.getUTCHours())}:${pad(l.getUTCMinutes())}:${pad(l.getUTCSeconds())}`; };
+const ymd = (d: Date) => { const l = local(d); return `${l.getUTCFullYear()}-${pad(l.getUTCMonth() + 1)}-${pad(l.getUTCDate())}`; };
 
 export function makeTemplates(): nunjucks.Environment {
   const env = new nunjucks.Environment(new nunjucks.FileSystemLoader(path.join(NODE_ROOT, "views")), { autoescape: true });
+  env.addGlobal("tz", zone.label);
   env.addFilter("iso", (d: Date) => d.toISOString());
   env.addFilter("hms", (d: Date) => hms(d));
   env.addFilter("ymdhms", (d: Date) => `${ymd(d)} ${hms(d)}`);
@@ -63,6 +80,7 @@ export function makeTemplates(): nunjucks.Environment {
   env.addFilter("fixed", (n: number, digits = 1) => fixed(n, digits));
   env.addFilter("percent", (n: number, digits = 1) => percent(n, digits));
   env.addFilter("pad2", (n: number) => pad2(n));
+  env.addFilter("json", (value: unknown) => JSON.stringify(value)); // escaped like any other text when printed
   env.addFilter("pretty", (text: string) => {
     try {
       return JSON.stringify(JSON.parse(text), null, 2); // a tool result, laid out for reading
@@ -134,7 +152,40 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
     store,
     traffic: await new TrafficStore(undefined, db).load(),
     runner: InvestigationRunner.create({ store, registry, settings, llm: opts.llm }),
+    ingest,
+    azure: null,
   };
+
+  /** Alerts from a webhook and from the Azure poller both come in here. */
+  async function ingest(source: Source, alert: NormalizedAlert): Promise<IngestResult> {
+    // Same alert still open (or seen in the last few minutes)? Count it on that investigation.
+    const stateOf = (id: string) => {
+      const inv = state.store.get(id);
+      if (!inv) return null; // no longer kept: start a new one
+      return inv.isOpen ? "open" : "closed";
+    };
+    const newId = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+    const [invId, count, duplicate] = await state.dedup.check(fingerprint(alert), newId, stateOf);
+
+    if (duplicate) {
+      const existing = state.store.get(invId);
+      if (existing) {
+        existing.dedup_count = count;
+        await state.store.save(existing);
+      }
+    } else {
+      const inv = new Investigation({
+        id: invId,
+        source_id: source.id,
+        service: alert.service,
+        alert,
+        suggestion: suggest(alert, playbook),
+      });
+      await state.store.add(inv);
+      await state.runner.submit(inv); // the AI investigation runs in the background
+    }
+    return { investigation_id: invId, deduplicated: duplicate, dedup_count: count };
+  }
 
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 20 * 1024 * 1024 });
   app.decorate("state", state);
@@ -172,6 +223,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
   function verifiedBody(req: FastifyRequest<{ Params: { sourceId: string } }>): [Source, Buffer] {
     const source = registry.get(req.params.sourceId);
     if (!source) throw new HttpError(404, "unknown source");
+    // A source the app polls itself has no secret: nothing may be posted to it.
+    if (!registry.acceptsWebhooks(source.id)) throw new HttpError(403, "this source does not accept webhooks");
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
     const signature = req.headers["x-signature"];
     if (!isValidSignature(registry.secretFor(source.id), body, Array.isArray(signature) ? signature[0] : signature)) {
@@ -182,19 +235,31 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
 
   app.get("/health", async () => ({ status: "ok" }));
 
+  // HIDE_SAMPLE_APPS: the sample applications stay saved, but neither tab lists them.
+  const hidden = (appName: string) => settings.hide_sample_apps && SAMPLE_APPS.has(appName);
+
   // The analysis over up to 200,000 calls is cached per traffic version and alert set:
   // Node runs requests on one thread, so recomputing on every page view would hold up incoming alerts.
-  let analysisCache: { key: string; byApp: Map<string, ApiCall[]>; rows: ReturnType<typeof overviewOfApps>; apps: Map<string, AppAnalysis> } | null = null;
+  let analysisCache: {
+    key: string;
+    byApp: Map<string, ApiCall[]>;
+    rows: (ReturnType<typeof overviewOfApps>[number] & { trend: ReturnType<typeof sparkline>; preview: ReturnType<typeof previewView> })[];
+    apps: Map<string, AppAnalysis>;
+    timelines: Map<string, TimelineView | null>;
+  } | null = null;
   function analysisFor(alerts: Investigation[]) {
     const key = `${state.traffic.version}|${alerts.map((a) => `${a.id}:${a.status}:${a.severity}`).join(",")}`;
     if (analysisCache?.key !== key) {
       const byApp = new Map<string, ApiCall[]>();
       for (const c of state.traffic.calls) {
+        if (hidden(c.app)) continue;
         if (!byApp.has(c.app)) byApp.set(c.app, []);
         byApp.get(c.app)!.push(c);
       }
       const sorted = new Map([...byApp.keys()].sort().map((k) => [k, byApp.get(k)!]));
-      analysisCache = { key, byApp: sorted, rows: overviewOfApps(sorted, alerts), apps: new Map() };
+      // trend: the small line in the table; preview: the bigger chart that opens when it is clicked.
+      const rows = overviewOfApps(sorted, alerts).map((row) => ({ ...row, trend: sparkline(sorted.get(row.app)!), preview: previewView(sorted.get(row.app)!) }));
+      analysisCache = { key, byApp: sorted, rows, apps: new Map(), timelines: new Map() };
     }
     return analysisCache;
   }
@@ -207,14 +272,16 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
       source: qs.source || null,
       level: qs.level === "alert" || qs.level === "warning" ? qs.level : null,
       q: qs.q || null,
+      range: qs.range && qs.range in RANGES ? qs.range : null,
     };
-    const alerts = state.store.newestFirst();
+    const alerts = state.store.newestFirst().filter((i) => !hidden(i.service));
     const context: Record<string, unknown> = dashboard.build(alerts, registry, filters);
     const partial = ["1", "true", "yes", "on"].includes(String(qs.partial ?? "").toLowerCase());
     if (partial && filters.view === null) {
       // Just the live part of the Alerts view: the page script swaps it in without a reload.
       return render(reply, "_alerts.html", context);
     }
+    context.azure = state.azure?.status ?? null;
     if (filters.view === "analysis") {
       const cached = analysisFor(alerts);
       context.traffic_apps = [...cached.byApp.keys()];
@@ -230,11 +297,23 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
       context.analysis = null;
       if (filters.app && cached.byApp.has(filters.app)) {
         if (!cached.apps.has(filters.app)) cached.apps.set(filters.app, analyzeApp(filters.app, cached.byApp.get(filters.app)!, alerts));
-        context.analysis = cached.apps.get(filters.app);
+        const analysis = cached.apps.get(filters.app)!;
+        context.analysis = analysis;
+        context.status_bar = statusBar(analysis.status_groups);
+        context.ranked = rankedApis(analysis.apis);
+        // Traffic over time, with its spikes, for the chosen range (1 h, 6 h or 24 h).
+        const range = rangeKey(filters.range);
+        const timelineKey = `${filters.app}|${range}`;
+        if (!cached.timelines.has(timelineKey)) cached.timelines.set(timelineKey, timelineView(cached.byApp.get(filters.app)!, range));
+        context.timeline = cached.timelines.get(timelineKey);
+        context.ranges = Object.entries(RANGES).map(([key, r]) => ({ key, label: r.label, active: key === range }));
+        context.from_azure = state.azure?.status.apps.includes(filters.app) ?? false;
       }
+      // Like the Alerts view, the analysis updates in place: the page script fetches just this part.
+      if (partial) return render(reply, "_analysis.html", context);
     }
-    // The Alerts view updates itself with a script; the analysis view refreshes every 30 s.
-    return render(reply, "index.html", { ...context, refresh: filters.view === "analysis" ? 30 : null });
+    // Both views update themselves with a script (and a <noscript> refresh as the fallback).
+    return render(reply, "index.html", { ...context, refresh: null });
   });
 
   app.get<{ Params: { id: string } }>("/investigations/:id", async (req, reply) => {
@@ -275,35 +354,8 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
       throw e;
     }
 
-    // 4. Same alert still open (or seen in the last few minutes)? Count it on that investigation.
-    const stateOf = (id: string) => {
-      const inv = state.store.get(id);
-      if (!inv) return null; // no longer kept: start a new one
-      return inv.isOpen ? "open" : "closed";
-    };
-    const newId = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-    const [invId, count, duplicate] = await state.dedup.check(fingerprint(alert), newId, stateOf);
-
-    if (duplicate) {
-      const existing = state.store.get(invId);
-      if (existing) {
-        existing.dedup_count = count;
-        await state.store.save(existing);
-      }
-    } else {
-      const inv = new Investigation({
-        id: invId,
-        source_id: source.id,
-        service: alert.service,
-        alert,
-        suggestion: suggest(alert, playbook),
-      });
-      await state.store.add(inv);
-      await state.runner.submit(inv); // the AI investigation runs in the background
-    }
-
-    // 5. Answer right away; the investigation runs in the background.
-    return reply.code(202).send({ investigation_id: invId, deduplicated: duplicate, dedup_count: count });
+    // 4-5. De-duplicate and store it, then answer right away; the investigation runs in the background.
+    return reply.code(202).send(await ingest(source, alert));
   });
 
   app.post<{ Params: { sourceId: string } }>("/requests/:sourceId", async (req, reply) => {
@@ -326,11 +378,32 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
   }
 
   let stopDemo: (() => void) | null = null;
+  let stopAzure: (() => void) | null = null;
   app.addHook("onClose", async () => {
     stopDemo?.();
+    stopAzure?.();
     await db?.close();
   });
-  if (settings.demo_mode) {
+  if (settings.azure_demo) {
+    // The Azure demo workspace has nobody to send alerts: poll it for request logs and spikes.
+    const source = [...registry.sources.values()].find((s) => s.connector === "azure_logs");
+    app.addHook("onListen", async () => {
+      if (!source) return app.log.warn("AZURE_DEMO is on, but config/sources.yaml has no source with connector: azure_logs");
+      state.azure = new AzureWatcher({
+        client: azureLogsClient(settings),
+        source,
+        traffic: state.traffic,
+        ingest,
+        backfillHours: settings.azure_backfill_hours,
+        log: (message) => app.log.warn(message),
+      });
+      stopAzure = state.azure.start(settings.azure_poll_sec);
+    });
+  }
+  // With the sample applications hidden there is no point in running the sample shop: its alerts would
+  // take up saved-alert slots and AI investigations without ever being shown.
+  if (settings.demo_mode && settings.hide_sample_apps) app.log.warn("DEMO_MODE is on, but HIDE_SAMPLE_APPS hides what it produces: the sample shop is not started");
+  if (settings.demo_mode && !settings.hide_sample_apps) {
     app.addHook("onListen", async () => {
       stopDemo = demo.start(state, `http://127.0.0.1:${(app.server.address() as { port: number }).port}`);
     });

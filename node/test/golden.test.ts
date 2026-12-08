@@ -8,8 +8,11 @@ import { fingerprint } from "../src/dedup.js";
 import { codeLocation } from "../src/location.js";
 import { ApiCallSchema, Investigation } from "../src/models.js";
 import { normalize } from "../src/normalizers/index.js";
+import { setZone } from "../src/localtime.js";
 import { loadPlaybook, suggest } from "../src/playbook.js";
 import { golden, ROOT, testRegistry } from "./helpers.js";
+
+setZone("UTC", 0); // the Python app counted hours of the day in UTC, and so do its golden files
 
 /** Deep comparison: numbers within a relative 1e-9, dates by instant, extra keys on our side ignored. */
 function same(ours: any, theirs: any, where = "$"): void {

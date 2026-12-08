@@ -9,6 +9,7 @@
  */
 
 import type { ApiCall, Investigation } from "./models.js";
+import { localHour, zone } from "./localtime.js";
 import { comma, fixed, pad2, percent, roundHalfEven } from "./pyformat.js";
 
 // ---- thresholds
@@ -83,6 +84,7 @@ export function cacheability(method: string, path: string): [Cache, string] {
   const words = new Set(
     trimSlashes(path.toLowerCase()).split("/").flatMap((part) => part.split(/[^a-z]+/)).filter(Boolean),
   );
+  if (method === "RUN") return ["no", "A background function or job, not an HTTP read: there is nothing to cache."];
   if (method !== "GET" && method !== "HEAD") return ["no", `${method} changes data, so it must always run.`];
   if (words.has("health") || words.has("status")) return ["no", "Reports live state; caching would hide problems."];
   if ([...words].some((w) => PERSONAL_WORDS.has(w))) {
@@ -118,7 +120,7 @@ export function summarize(calls: ApiCall[]): Summary {
   const durations = calls.map((c) => c.duration_ms).sort((a, b) => a - b);
   const serverErrors = calls.filter((c) => c.status >= 500).length;
   const clientErrors = calls.filter((c) => c.status >= 400 && c.status < 500).length;
-  const peak = mostCommon(counter(calls.map((c) => c.time.getUTCHours())));
+  const peak = mostCommon(counter(calls.map((c) => localHour(c.time))));
   const p95 = percentile(durations, 0.95);
   const errorRate = n ? serverErrors / n : 0;
   const clientErrorRate = n ? clientErrors / n : 0;
@@ -186,8 +188,8 @@ export function analyzeApp(app: string, calls: ApiCall[], alerts: Investigation[
   if (nStoppers) overview.health = "unhealthy";
   const total = overview.calls;
 
-  // Traffic per hour of the day (UTC)
-  const perHour = counter(calls.map((c) => c.time.getUTCHours()));
+  // Traffic per hour of the day, on the local clock
+  const perHour = counter(calls.map((c) => localHour(c.time)));
   const busiest = Math.max(0, ...perHour.values());
   const hourly = Array.from({ length: 24 }, (_, h) => ({
     hour: h,
@@ -241,7 +243,7 @@ export function analyzeApp(app: string, calls: ApiCall[], alerts: Investigation[
   if (spike >= SPIKE_RATIO) {
     recommendations.unshift({
       api: "Whole application",
-      text: `Traffic at ${pad2(overview.peak_hour ?? 0)}:00 UTC is ${fixed(spike, 1)}x the average hour. ` +
+      text: `Traffic at ${pad2(overview.peak_hour ?? 0)}:00 ${zone.label} is ${fixed(spike, 1)}x the average hour. ` +
         "Scale out before the peak (or enable autoscaling) and avoid deploys at that time.",
     });
   }

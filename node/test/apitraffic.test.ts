@@ -159,8 +159,8 @@ describe("the API analysis tab", () => {
 
   it("one application page", async () => {
     const page = (await loaded.inject("/?view=analysis&app=orders-service")).body;
-    for (const text of ["API calls by hour of day", "Recommended optimisations", "APIs by number of calls", "Peak hour (UTC)",
-      "Quietest hour (UTC)", "Availability", "GET /orders/{id}/invoice", "Speed up: very slow", "Show as table"]) {
+    for (const text of ["API calls by hour of day", "Recommended optimisations", "APIs by number of calls", "Peak hour (IST)",
+      "Quietest hour (IST)", "Availability", "GET /orders/{id}/invoice", "Speed up: very slow", "Show as table"]) {
       expect(page, text).toContain(text);
     }
     expect(page.split('class="bar-slot"').length - 1).toBe(24);

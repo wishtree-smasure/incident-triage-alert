@@ -32,6 +32,37 @@ rules:
     immediate: "Scale out the service and check whether a dependency is degraded."
     fix: "Look at traces for the slow orders to find the slow step, then add an index, a cache, or a timeout on the external call."
 
+  # ---- spikes found by the Azure watcher (live Azure Monitor logs)
+  - match: "NullReferenceException"
+    cause: "The code uses an object that is null (not set), e.g. a lookup that returned nothing."
+    immediate: "If this started after a release, roll it back. Otherwise find which input returns nothing (see the operation and the line in the alert) and guard that call."
+    fix: "Check for null before using the value at the line shown, return a clear 4xx or an empty result instead, and add a test for the missing-data case."
+
+  - match: "OutOfMemoryError|Java heap space"
+    cause: "The Java process has used all of its heap memory: a memory leak, or a load too big for the heap size."
+    immediate: "Restart the affected instances to free memory, and raise the heap size (-Xmx) or the container memory limit."
+    fix: "Take a heap dump (-XX:+HeapDumpOnOutOfMemoryError) and find what keeps growing: an unbounded cache or list, or data loaded all at once. Fix the leak or process in smaller chunks."
+
+  - match: "action method .* was not found|HandleUnknownAction"
+    cause: "Requests go to a page or action that does not exist in the application: a broken link, a removed route, or a client calling an old URL."
+    immediate: "Find who calls the missing URL (see the operation in the alert); restore the route or redirect it."
+    fix: "Fix the link or the caller, or add the missing action. Return a plain 404 for unknown URLs without raising an exception, so they do not flood the error log."
+
+  - match: "Most requests are failing|High request failure rate"
+    cause: "A large share of the application's requests fail. Most often a recent deploy, a failing dependency (database, storage, another service), or a bad configuration value."
+    immediate: "If a deploy happened in the last hour, roll it back. Otherwise check the operation that fails most (in the alert) and the health of what it calls; fail over or restart if a dependency is down."
+    fix: "Look at the top exceptions and the failed dependency calls for the failing operation, fix that cause, and add an alert on the dependency so it is caught earlier."
+
+  - match: "Exception spike|New exception"
+    cause: "One kind of error is suddenly much more frequent than in the hour before. Usually a release, a change in the data or traffic, or a dependency that started failing."
+    immediate: "Check what changed just before the spike started (deploys, configuration, traffic). Roll back a release that lines up with it."
+    fix: "Open the place in the code shown in the alert, reproduce the failing operation, fix the cause and add a test for it."
+
+  - match: "Response time spike"
+    cause: "Requests are much slower than in the hour before: a slow database query or external call, or too little capacity for the current traffic."
+    immediate: "Scale out the application and check whether a dependency (database, storage, another service) is slow."
+    fix: "Use the traces of the slow requests to find the slow step, then add an index, a cache or a timeout there."
+
   # ---- vendor sample alerts
   - match: "NullPointerException"
     cause: "New code dereferences an object that can be null."
