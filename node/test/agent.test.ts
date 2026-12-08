@@ -359,7 +359,7 @@ describe("in the app", () => {
     await app.close();
   });
 
-  it("while the agent works, the page refreshes and shows progress", async () => {
+  it("while the agent works, the page shows progress and updates in place", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const slow = new ScriptedLlm([async () => {
@@ -373,7 +373,12 @@ describe("in the app", () => {
     expect(page).toContain("model is reading the alert");
     expect(page).toContain("0 of 10 tool calls, 0 s of 3 min.");
     expect(page).toContain('aria-valuenow="1"');
-    expect(page).toContain('http-equiv="refresh" content="5"');
+    // The page script fetches the live part every few seconds; the meta refresh is only for browsers without scripts.
+    expect(page).toContain('<noscript><meta http-equiv="refresh" content="5"></noscript>');
+    expect(page).toContain('<div id="inv-live" data-state="running">');
+    const part = (await app.inject(`/investigations/${id}?partial=1`)).body;
+    expect(part).toContain("AI investigating: 1%");
+    expect(part).not.toContain("<html");
     // the alert list shows it too, with the same percentage
     expect((await app.inject("/?partial=1")).body).toMatch(/class="ai-chip ai-running"[^>]*>AI 1%</);
     release();

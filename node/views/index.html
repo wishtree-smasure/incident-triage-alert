@@ -1,40 +1,43 @@
 {% extends "base.html" %}
 {% block head %}<noscript><meta http-equiv="refresh" content="{{ 30 if view == 'analysis' else 10 }}"></noscript>{% endblock %}
 {% block content %}
+  {# One page, two views. The server draws the one that was asked for; the page script shows the
+     other without loading the page again (and without the script, the tabs are ordinary links). #}
+  {% set analysis_view = view == 'analysis' %}
   <header class="top">
     <h1>Incident Triage</h1>
-    {% if view != 'analysis' %}
-    <div class="live" id="live" hidden>
+    <div class="live" id="live" data-for-view="alerts" hidden>
       <span class="dot" aria-hidden="true"></span>
       <span id="live-text">Live</span>
       <button type="button" id="live-toggle">Pause</button>
     </div>
-    {% endif %}
   </header>
-  {% if view == 'analysis' %}
-  <p class="sub">API traffic, spikes, health and optimisation advice per application. Updates every 30 seconds.</p>
-  {% else %}
-  <p class="sub">Alerts and log errors from every application, highest priority first. Click an alert to see where it broke and how to fix it.</p>
-  {% endif %}
+  <p class="sub" data-for-view="analysis" {{ 'hidden' if not analysis_view }}>API traffic, spikes, health and optimisation advice per application. Updates every 30 seconds.</p>
+  <p class="sub" data-for-view="alerts" {{ 'hidden' if analysis_view }}>Alerts and log errors from every application, highest priority first. Click an alert to see where it broke and how to fix it.</p>
 
-  <nav class="view-tabs">
-    <a href="{{ link(view=none, source=none, level=none, q=none, range=none) }}" class="{{ 'active' if view != 'analysis' }}">Alerts</a>
-    <a href="{{ link(view='analysis', source=none, level=none, q=none) }}" class="{{ 'active' if view == 'analysis' }}">API analysis</a>
+  <nav class="view-tabs" id="view-tabs">
+    <a href="{{ link(view=none, source=none, level=none, q=none, range=none) }}" data-view="alerts" class="{{ 'active' if not analysis_view }}">Alerts</a>
+    <a href="{{ link(view='analysis', source=none, level=none, q=none) }}" data-view="analysis" class="{{ 'active' if analysis_view }}">API analysis</a>
   </nav>
 
-  {% if view == 'analysis' %}
-  <div id="analysis-region">
-    {% include "_analysis.html" %}
+  <div id="alerts-view" {{ 'hidden' if analysis_view }}>
+    <form id="filters" class="search" method="get" action="/" role="search">
+      <input type="search" name="q" value="{{ q or '' }}" placeholder="Search alerts, apps, files…  (press / )" autocomplete="off" aria-label="Search alerts">
+      <noscript><button type="submit">Apply</button></noscript>
+    </form>
+    <div id="live-region">
+      {% if not analysis_view %}{% include "_alerts.html" %}{% endif %}
+    </div>
   </div>
-  <script nonce="{{ csp_nonce }}">{% include "_analysis.js" %}</script>
-  {% else %}
-  <form id="filters" class="search" method="get" action="/" role="search">
-    <input type="search" name="q" value="{{ q or '' }}" placeholder="Search alerts, apps, files…  (press / )" autocomplete="off" aria-label="Search alerts">
-    <noscript><button type="submit">Apply</button></noscript>
-  </form>
-  <div id="live-region">
-    {% include "_alerts.html" %}
+  <div id="analysis-view" {{ 'hidden' if not analysis_view }}>
+    <div id="analysis-region">
+      {% if analysis_view %}{% include "_analysis.html" %}{% endif %}
+    </div>
   </div>
+
+  <script nonce="{{ csp_nonce }}">{% include "_part.js" %}</script>
+  <script nonce="{{ csp_nonce }}">{% include "_live.js" %}</script>
   <script nonce="{{ csp_nonce }}">{% include "_alerts.js" %}</script>
-  {% endif %}
+  <script nonce="{{ csp_nonce }}">{% include "_analysis.js" %}</script>
+  <script nonce="{{ csp_nonce }}">if (window.Triage && Triage.start) Triage.start();</script>
 {% endblock %}

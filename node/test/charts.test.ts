@@ -272,7 +272,7 @@ describe("the API analysis page", () => {
     expect(page).toContain('class="active" aria-current="true">24 hours</a>');
     expect(page).toContain("one point per 15 minutes");
     expect(page).toContain('href="/?view=analysis&amp;range=24h"'); // "All applications"
-    expect(page).toContain('<a href="/?app=shop" class="">Alerts</a>');
+    expect(page).toContain('<a href="/?app=shop" data-view="alerts" class="">Alerts</a>');
     expect((await app.inject("/?view=analysis&app=shop&range=nope")).body).toContain('aria-current="true">6 hours</a>');
   });
 

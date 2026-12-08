@@ -15,7 +15,7 @@ import path from "node:path";
 import BetterSqlite3 from "better-sqlite3";
 import pg from "pg";
 import type { DedupEntry } from "./dedup.js";
-import { ApiCallSchema, Investigation, type ApiCall } from "./models.js";
+import { Investigation, toUtcDate, type ApiCall } from "./models.js";
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS investigations (
@@ -171,7 +171,16 @@ export class Database {
       "SELECT app, method, path, status, duration_ms, time FROM api_calls ORDER BY id DESC LIMIT ?",
       [limit],
     );
-    return rows.reverse().map((r) => ApiCallSchema.parse({ ...r, status: Number(r.status), duration_ms: Number(r.duration_ms) }));
+    // These rows were checked when they arrived (ApiCallSchema): build the calls directly.
+    // Checking 200,000 rows again took seconds at every start.
+    return rows.reverse().map((r): ApiCall => ({
+      app: r.app,
+      method: String(r.method).toUpperCase(),
+      path: r.path,
+      status: Number(r.status),
+      duration_ms: Number(r.duration_ms),
+      time: toUtcDate(r.time), // the Python app saved some times without a zone: those are UTC
+    }));
   }
 
   // ------------------------------------------------------------------ de-duplication

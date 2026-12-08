@@ -56,13 +56,22 @@ export interface ApiRow extends Summary {
 
 const trimSlashes = (s: string) => s.replace(/^\/+|\/+$/g, "");
 
+// The same few paths come back in call after call: remember their names instead of working each out again.
+const API_NAMES = new Map<string, string>();
+const MAX_API_NAMES = 50_000; // scanners probe endless made-up paths; start over rather than grow for ever
+
 /** '/orders/1234/invoice?x=1' -> '/orders/{id}/invoice', so calls to the same API group together. */
 export function apiName(path: string): string {
+  const known = API_NAMES.get(path);
+  if (known !== undefined) return known;
   const parts = trimSlashes(path.split("?", 1)[0]).split("/").map((p) => (ID_SEGMENT.test(p) ? "{id}" : p));
-  return "/" + parts.filter(Boolean).join("/");
+  const name = "/" + parts.filter(Boolean).join("/");
+  if (API_NAMES.size >= MAX_API_NAMES) API_NAMES.clear();
+  API_NAMES.set(path, name);
+  return name;
 }
 
-export function percentile(sortedValues: number[], p: number): number {
+export function percentile(sortedValues: ArrayLike<number>, p: number): number {
   if (!sortedValues.length) return 0;
   return sortedValues[Math.max(0, Math.ceil(p * sortedValues.length) - 1)];
 }
@@ -79,8 +88,21 @@ export function openAlerts(alerts: Investigation[], app: string): [number, numbe
   return [stillOpen.length, stillOpen.filter((i) => i.severity === "SEV1").length];
 }
 
+const CACHEABILITY = new Map<string, [Cache, string]>(); // the same APIs are judged again on every traffic update
+
 /** Returns [yes | per-user | no, reason]. */
 export function cacheability(method: string, path: string): [Cache, string] {
+  const key = `${method} ${path}`;
+  let answer = CACHEABILITY.get(key);
+  if (!answer) {
+    answer = judgeCacheability(method, path);
+    if (CACHEABILITY.size >= MAX_API_NAMES) CACHEABILITY.clear();
+    CACHEABILITY.set(key, answer);
+  }
+  return answer;
+}
+
+function judgeCacheability(method: string, path: string): [Cache, string] {
   const words = new Set(
     trimSlashes(path.toLowerCase()).split("/").flatMap((part) => part.split(/[^a-z]+/)).filter(Boolean),
   );
@@ -117,15 +139,26 @@ function maxBy<T>(items: T[], key: (t: T) => number): T | null {
 /** Numbers shared by an application and by a single API. */
 export function summarize(calls: ApiCall[]): Summary {
   const n = calls.length;
-  const durations = calls.map((c) => c.duration_ms).sort((a, b) => a - b);
-  const serverErrors = calls.filter((c) => c.status >= 500).length;
-  const clientErrors = calls.filter((c) => c.status >= 400 && c.status < 500).length;
-  const peak = mostCommon(counter(calls.map((c) => localHour(c.time))));
+  // One pass over the calls (this runs for every application and every API on each traffic update).
+  const durations = new Float64Array(n);
+  const perHour = new Map<number, number>(); // in first-seen order, for the tie-break in mostCommon
+  let serverErrors = 0;
+  let clientErrors = 0;
+  for (let i = 0; i < n; i++) {
+    const c = calls[i];
+    durations[i] = c.duration_ms;
+    if (c.status >= 500) serverErrors++;
+    else if (c.status >= 400) clientErrors++;
+    const hour = localHour(c.time);
+    perHour.set(hour, (perHour.get(hour) ?? 0) + 1);
+  }
+  durations.sort(); // numeric for typed arrays
+  const peak = mostCommon(perHour);
   const p95 = percentile(durations, 0.95);
   const errorRate = n ? serverErrors / n : 0;
   const clientErrorRate = n ? clientErrors / n : 0;
   let total = 0;
-  for (const d of durations) total += d;
+  for (let i = 0; i < n; i++) total += durations[i];
   return {
     calls: n,
     avg_ms: n ? total / n : 0,
@@ -214,7 +247,8 @@ export function analyzeApp(app: string, calls: ApiCall[], alerts: Investigation[
     spanMin = Math.max(1, (hi - lo) / 60000);
   }
 
-  const statusGroups = counter(calls.map((c) => `${Math.floor(c.status / 100)}xx`));
+  const statusGroups = [0, 0, 0, 0, 0, 0]; // by first digit: [5] = 5xx
+  for (const c of calls) statusGroups[Math.floor(c.status / 100)]++;
 
   // Per API
   const grouped = new Map<string, { method: string; path: string; calls: ApiCall[] }>();
@@ -256,7 +290,7 @@ export function analyzeApp(app: string, calls: ApiCall[], alerts: Investigation[
     busiest,
     quiet_hour: quiet ? quiet.hour : null,
     spike,
-    status_groups: Object.fromEntries(["2xx", "3xx", "4xx", "5xx"].map((k) => [k, statusGroups.get(k) ?? 0])) as Record<string, number>,
+    status_groups: { "2xx": statusGroups[2], "3xx": statusGroups[3], "4xx": statusGroups[4], "5xx": statusGroups[5] } as Record<string, number>,
     apis: cleanApis,
     slowest: maxBy(cleanApis, (a) => a.p95_ms),
     most_errors: maxBy(cleanApis.filter((a) => a.error_rate > 0), (a) => a.error_rate),
@@ -267,17 +301,26 @@ export function analyzeApp(app: string, calls: ApiCall[], alerts: Investigation[
 }
 export type AppAnalysis = ReturnType<typeof analyzeApp>;
 
+/** One application's row in the 'All applications' view. */
+export function overviewRow(app: string, calls: ApiCall[], alerts: Investigation[]) {
+  const summary = summarize(calls);
+  const perApi = new Map<string, number>();
+  for (const c of calls) {
+    const api = `${c.method} ${apiName(c.path)}`;
+    perApi.set(api, (perApi.get(api) ?? 0) + 1);
+  }
+  const top = mostCommon(perApi);
+  const [nOpen, nStoppers] = openAlerts(alerts, app);
+  if (nStoppers) summary.health = "unhealthy";
+  return { app, ...summary, top_api: top ? top[0] : "", open_alerts: nOpen, show_stoppers: nStoppers };
+}
+export type OverviewRow = ReturnType<typeof overviewRow>;
+
+const HEALTH_RANK: Record<Health, number> = { unhealthy: 0, degraded: 1, healthy: 2 };
+/** Least healthy first, then the busiest. */
+export const byHealthThenCalls = (a: OverviewRow, b: OverviewRow) => HEALTH_RANK[a.health] - HEALTH_RANK[b.health] || b.calls - a.calls;
+
 /** One row per application for the 'All applications' view, least healthy first. */
 export function overviewOfApps(callsByApp: Map<string, ApiCall[]>, alerts: Investigation[]) {
-  const rank: Record<Health, number> = { unhealthy: 0, degraded: 1, healthy: 2 };
-  const rows = [];
-  for (const [app, calls] of callsByApp) {
-    const summary = summarize(calls);
-    const top = mostCommon(counter(calls.map((c) => `${c.method} ${apiName(c.path)}`)));
-    const [nOpen, nStoppers] = openAlerts(alerts, app);
-    if (nStoppers) summary.health = "unhealthy";
-    rows.push({ app, ...summary, top_api: top ? top[0] : "", open_alerts: nOpen, show_stoppers: nStoppers });
-  }
-  rows.sort((a, b) => rank[a.health] - rank[b.health] || b.calls - a.calls);
-  return rows;
+  return [...callsByApp].map(([app, calls]) => overviewRow(app, calls, alerts)).sort(byHealthThenCalls);
 }

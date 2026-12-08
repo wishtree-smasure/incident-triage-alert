@@ -124,6 +124,27 @@ The charts are SVG drawn by the server and animate once when the page opens (not
 "reduce motion" setting). The view then updates in place every 30 seconds. Every number is also
 available by hovering, with the arrow keys, and under "Show as table".
 
+An application's API table lists its 50 busiest APIs (an application that scanners probe can have
+thousands of one-call addresses); the totals, rankings and advice still count every API.
+
+## Updates without reloading
+
+The page never reloads itself, and moving around the dashboard does not load a new page:
+
+- **One page, two views.** The Alerts and API analysis tabs, the application tiles, the time ranges
+  and "More details" change the address and fetch only the part that is needed
+  (`?partial=1`). Back and forward work as usual. Only an alert's own page is a separate page.
+- **Timed updates** (alerts every 5 s, API analysis every 30 s, an alert's page every 3 s while the
+  AI investigates it) ask the server whether the part has changed. Each part carries an ETag; when
+  nothing changed the answer is an empty `304` and the page is left exactly as it is. When it did
+  change, the part is swapped in and what you had open stays open.
+- **Without JavaScript** every link is an ordinary link and the pages refresh themselves
+  (`<meta http-equiv="refresh">` inside `<noscript>`).
+
+Answers are compressed (Brotli or gzip), which takes about 85-90% off the page size. Analysis
+results are kept per application and worked out again only when that application's own calls or
+alerts change.
+
 ## Saved data
 
 Alerts, API calls and repeat counts are saved to the database in `DATABASE_URL` and loaded

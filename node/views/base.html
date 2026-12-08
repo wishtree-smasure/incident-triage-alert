@@ -3,7 +3,6 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}
   {% block head %}{% endblock %}
   <title>{% block title %}Incident Triage{% endblock %}</title>
   <style nonce="{{ csp_nonce }}">
@@ -314,8 +313,10 @@
     .summary { color: var(--muted); font-size: 13px; margin: 0 0 16px; }
     .sev1-text { color: var(--alert); font-weight: 600; }
 
-    #live-region { transition: opacity .15s; }
-    #live-region.loading { opacity: .55; }
+    /* a part of the page whose newer copy is slow to arrive (a quick one is swapped in without any sign) */
+    #live-region, #analysis-region, #inv-region { transition: opacity .15s; }
+    #live-region.loading, #analysis-region.loading, #inv-region.loading { opacity: .55; }
+    [hidden] { display: none !important; }
 
     a.stopper { display: block; color: inherit; }
     a.stopper:hover { text-decoration: none; border-color: var(--alert); }

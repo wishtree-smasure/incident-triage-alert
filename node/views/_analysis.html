@@ -320,7 +320,7 @@
       {{ ranking('Slowest APIs (p95)', ranked.slowest, '', 'No calls yet.') }}
       {{ ranking('Most server errors (calls failed)', ranked.failing, 'err', 'No API returned a server error.') }}
     </div>
-    <p class="note">The top {{ ranked.busiest|length }} of {{ a.apis|length }} API{{ 's' if a.apis|length != 1 }}. Slowest counts APIs with at least 5 calls. Every API is in the table at the bottom of the page.</p>
+    <p class="note">The top {{ ranked.busiest|length }} of {{ a.apis|length }} API{{ 's' if a.apis|length != 1 }}. Slowest counts APIs with at least 5 calls. {{ 'The busiest APIs are' if apis_not_listed else 'Every API is' }} in the table at the bottom of the page.</p>
   </section>
 
   {# ---- traffic by hour #}
@@ -382,7 +382,7 @@
         </tr>
       </thead>
       <tbody>
-        {% for api in a.apis %}
+        {% for api in api_rows %}
         <tr>
           <td class="api-name" title="{{ api.method }} {{ api.path }}"><code>{{ api.method }} {{ api.path }}</code></td>
           <td class="num">{{ (api.calls)|comma }}</td>
@@ -400,5 +400,8 @@
       </tbody>
     </table>
   </div>
-  <p class="note">Hover "Cacheable?" or an action for the details. Times are Indian time ({{ tz }}, UTC + 5:30).</p>
+  <p class="note">
+    {% if apis_not_listed %}The {{ api_rows|length }} busiest of {{ a.apis|length|comma }} APIs are listed; {% set most = a.apis[api_rows|length].calls %}the other {{ apis_not_listed|comma }} had {{ '1 call each' if most == 1 else (most|comma) ~ ' calls or fewer each' }}.{% endif %}
+    Hover "Cacheable?" or an action for the details. Times are Indian time ({{ tz }}, UTC + 5:30).
+  </p>
 {% endif %}

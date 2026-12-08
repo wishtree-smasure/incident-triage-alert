@@ -2,11 +2,13 @@
 
 import crypto from "node:crypto";
 import path from "node:path";
+import { promisify } from "node:util";
+import zlib from "node:zlib";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import nunjucks from "nunjucks";
 import type { LlmClient } from "./agent/llm.js";
 import { InvestigationRunner } from "./agent/runner.js";
-import { analyzeApp, openAlerts, overviewOfApps, type AppAnalysis } from "./analysis.js";
+import { analyzeApp, byHealthThenCalls, openAlerts, overviewRow, type AppAnalysis, type OverviewRow } from "./analysis.js";
 import { AzureWatcher } from "./azurewatch.js";
 import { previewView, RANGES, rangeKey, rankedApis, sparkline, statusBar, timelineView, type TimelineView } from "./charts.js";
 import { azureLogsClient } from "./connectors/azure.js";
@@ -63,6 +65,33 @@ class HttpError extends Error {
 /** The body as text; bytes that are not valid UTF-8 make it unusable (422), as in the Python app. */
 function jsonBody(body: Buffer): unknown {
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+}
+
+/** Rows in an application's "APIs by number of calls" table; the rest are counted in a note under it. */
+export const API_ROWS = 50;
+
+// ---- smaller answers
+const MIN_COMPRESS = 1024; // characters; below this the saving is not worth the work
+const brotli = promisify(zlib.brotliCompress);
+const gzip = promisify(zlib.gzip);
+
+/** What the browser accepts that we can send: Brotli if it can, else gzip, else nothing. */
+export function bestEncoding(acceptEncoding: string | string[] | undefined): "br" | "gzip" | null {
+  const accepted = String(acceptEncoding ?? "").toLowerCase().split(",").map((part) => part.trim().split(";"));
+  const allows = (name: string) => accepted.some(([n, q]) => n === name && !/^\s*q=0(\.0*)?$/.test(q ?? ""));
+  return allows("br") ? "br" : allows("gzip") ? "gzip" : null;
+}
+
+function compress(text: string, encoding: "br" | "gzip"): Promise<Buffer> {
+  // Fast settings: this runs on every answer, and they already take off about 90%.
+  if (encoding === "gzip") return gzip(text, { level: 6 });
+  return brotli(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4, [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(text) } });
+}
+
+/** Does the browser's If-None-Match name this ETag? (Proxies may add or drop the weak "W/" mark.) */
+export function sameEtag(ifNoneMatch: string | string[] | undefined, etag: string): boolean {
+  const strip = (tag: string) => tag.trim().replace(/^W\//, "");
+  return String(ifNoneMatch ?? "").split(",").some((tag) => strip(tag) === strip(etag));
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -195,18 +224,35 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
   // else may run or style the page (no inline handlers or style attributes, no outside resources).
   const widgetOrigin = widgetOriginOf(settings.chat_widget_url);
   const chatWidgetUrl = widgetOrigin ? settings.chat_widget_url : "";
-  const render = (reply: FastifyReply, name: string, context: object, status = 200) => {
+  /**
+   * `live`: a part of a page that its script asks for again every few seconds. It gets an ETag, so
+   * when nothing has changed the answer is an empty 304 and the page is left exactly as it is.
+   */
+  const render = (reply: FastifyReply, name: string, context: object, status = 200, live = false) => {
     const nonce = crypto.randomBytes(16).toString("base64");
-    return reply
-      .code(status)
-      .type("text/html; charset=utf-8")
-      .header("content-security-policy", contentSecurityPolicy(nonce, widgetOrigin))
-      .send(templates.render(name, { ...context, csp_nonce: nonce, chat_widget_url: chatWidgetUrl }));
+    const html = templates.render(name, { ...context, csp_nonce: nonce, chat_widget_url: chatWidgetUrl });
+    reply.code(status).type("text/html; charset=utf-8").header("content-security-policy", contentSecurityPolicy(nonce, widgetOrigin));
+    if (live) {
+      // Weak ("W/"): the same text may be sent compressed in different ways.
+      const etag = `W/"${crypto.createHash("sha1").update(html).digest("base64url").slice(0, 22)}"`;
+      reply.header("etag", etag).header("cache-control", "private, no-cache");
+      if (sameEtag(reply.request.headers["if-none-match"], etag)) return reply.code(304).send();
+    }
+    return reply.send(html);
   };
   // Everything else (JSON, errors) gets the strictest policy: it never needs to run or load anything.
   app.addHook("onSend", async (_req, reply, payload) => {
     if (!reply.hasHeader("content-security-policy")) reply.header("content-security-policy", contentSecurityPolicy(null));
     return payload;
+  });
+  // Pages are mostly repeated markup and chart coordinates: compressed they are about a tenth of the size.
+  app.addHook("onSend", async (req, reply, payload) => {
+    if (typeof payload !== "string" || payload.length < MIN_COMPRESS || reply.hasHeader("content-encoding")) return payload;
+    reply.header("vary", "accept-encoding");
+    const encoding = bestEncoding(req.headers["accept-encoding"]);
+    if (!encoding) return payload;
+    reply.header("content-encoding", encoding).removeHeader("content-length");
+    return compress(payload, encoding);
   });
 
   // Keep the raw body: the signature is computed over the exact bytes that were sent.
@@ -238,30 +284,43 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
   // HIDE_SAMPLE_APPS: the sample applications stay saved, but neither tab lists them.
   const hidden = (appName: string) => settings.hide_sample_apps && SAMPLE_APPS.has(appName);
 
-  // The analysis over up to 200,000 calls is cached per traffic version and alert set:
-  // Node runs requests on one thread, so recomputing on every page view would hold up incoming alerts.
-  let analysisCache: {
-    key: string;
-    byApp: Map<string, ApiCall[]>;
-    rows: (ReturnType<typeof overviewOfApps>[number] & { trend: ReturnType<typeof sparkline>; preview: ReturnType<typeof previewView> })[];
-    apps: Map<string, AppAnalysis>;
-    timelines: Map<string, TimelineView | null>;
-  } | null = null;
-  function analysisFor(alerts: Investigation[]) {
-    const key = `${state.traffic.version}|${alerts.map((a) => `${a.id}:${a.status}:${a.severity}`).join(",")}`;
-    if (analysisCache?.key !== key) {
-      const byApp = new Map<string, ApiCall[]>();
-      for (const c of state.traffic.calls) {
-        if (hidden(c.app)) continue;
-        if (!byApp.has(c.app)) byApp.set(c.app, []);
-        byApp.get(c.app)!.push(c);
-      }
-      const sorted = new Map([...byApp.keys()].sort().map((k) => [k, byApp.get(k)!]));
-      // trend: the small line in the table; preview: the bigger chart that opens when it is clicked.
-      const rows = overviewOfApps(sorted, alerts).map((row) => ({ ...row, trend: sparkline(sorted.get(row.app)!), preview: previewView(sorted.get(row.app)!) }));
-      analysisCache = { key, byApp: sorted, rows, apps: new Map(), timelines: new Map() };
+  // Analysis results are kept per application and reused until that application's calls or alerts
+  // change: Node runs requests on one thread, so recomputing on every page view would hold up incoming alerts.
+  interface AppCache {
+    version: number; // the traffic store's version of this application's calls
+    alertsKey: string; // its alerts and their state
+    row: OverviewRow;
+    analysis: AppAnalysis | null; // worked out when its page is first opened
+    // The charts end at "now", so they are drawn again once a minute even without new calls.
+    minute: number;
+    trend: ReturnType<typeof sparkline>; // the small line in the table
+    preview: ReturnType<typeof previewView>; // the bigger chart that opens when it is clicked
+    timelines: Map<string, TimelineView | null>; // by range
+  }
+  const appCache = new Map<string, AppCache>();
+  function cachedApp(appName: string, alerts: Investigation[]): AppCache {
+    const calls = state.traffic.forApp(appName);
+    const version = state.traffic.versionOf(appName);
+    const alertsKey = alerts.filter((a) => a.service === appName).map((a) => `${a.id}:${a.status}:${a.severity}`).join(",");
+    let entry = appCache.get(appName);
+    if (!entry || entry.version !== version || entry.alertsKey !== alertsKey) {
+      entry = { version, alertsKey, row: overviewRow(appName, calls, alerts), analysis: null, minute: -1, trend: null, preview: null, timelines: new Map() };
+      appCache.set(appName, entry);
     }
-    return analysisCache;
+    const minute = Math.floor(Date.now() / 60_000);
+    if (entry.minute !== minute) {
+      entry.minute = minute;
+      entry.trend = sparkline(calls);
+      entry.preview = previewView(calls);
+      entry.timelines.clear();
+    }
+    return entry;
+  }
+  /** Every application with API calls that is shown, by name, with its cached results. */
+  function analysisFor(alerts: Investigation[]): Map<string, AppCache> {
+    const names = state.traffic.apps().filter((name) => !hidden(name));
+    for (const name of appCache.keys()) if (!names.includes(name)) appCache.delete(name);
+    return new Map(names.map((name) => [name, cachedApp(name, alerts)]));
   }
 
   app.get<{ Querystring: Record<string, string | undefined> }>("/", async (req, reply) => {
@@ -279,57 +338,59 @@ export async function createApp(opts: CreateAppOptions = {}): Promise<FastifyIns
     const partial = ["1", "true", "yes", "on"].includes(String(qs.partial ?? "").toLowerCase());
     if (partial && filters.view === null) {
       // Just the live part of the Alerts view: the page script swaps it in without a reload.
-      return render(reply, "_alerts.html", context);
+      return render(reply, "_alerts.html", context, 200, true);
     }
     context.azure = state.azure?.status ?? null;
     if (filters.view === "analysis") {
-      const cached = analysisFor(alerts);
-      context.traffic_apps = [...cached.byApp.keys()];
-      context.app_rows = cached.rows;
+      const apps = analysisFor(alerts);
+      context.traffic_apps = [...apps.keys()];
+      context.app_rows = [...apps.values()].map((e) => ({ ...e.row, trend: e.trend, preview: e.preview })).sort(byHealthThenCalls);
       // Applications with alerts but no API calls yet: listed too, so none look missing.
       context.quiet_apps = [...new Set(alerts.map((i) => i.service))]
-        .filter((name) => !cached.byApp.has(name))
+        .filter((name) => !apps.has(name))
         .sort()
         .map((name) => {
           const [n, sev1] = openAlerts(alerts, name);
           return { app: name, open_alerts: n, show_stoppers: sev1 };
         });
       context.analysis = null;
-      if (filters.app && cached.byApp.has(filters.app)) {
-        if (!cached.apps.has(filters.app)) cached.apps.set(filters.app, analyzeApp(filters.app, cached.byApp.get(filters.app)!, alerts));
-        const analysis = cached.apps.get(filters.app)!;
-        context.analysis = analysis;
-        context.status_bar = statusBar(analysis.status_groups);
-        context.ranked = rankedApis(analysis.apis);
+      const entry = filters.app ? apps.get(filters.app) : undefined;
+      if (filters.app && entry) {
+        const calls = state.traffic.forApp(filters.app);
+        entry.analysis ??= analyzeApp(filters.app, calls, alerts);
+        context.analysis = entry.analysis;
+        // An application that scanners probe can have thousands of one-call "APIs": list the busiest.
+        const listed = entry.analysis.apis.slice(0, API_ROWS);
+        context.api_rows = listed;
+        context.apis_not_listed = entry.analysis.apis.length - listed.length;
+        context.status_bar = statusBar(entry.analysis.status_groups);
+        context.ranked = rankedApis(entry.analysis.apis);
         // Traffic over time, with its spikes, for the chosen range (1 h, 6 h or 24 h).
         const range = rangeKey(filters.range);
-        const timelineKey = `${filters.app}|${range}`;
-        if (!cached.timelines.has(timelineKey)) cached.timelines.set(timelineKey, timelineView(cached.byApp.get(filters.app)!, range));
-        context.timeline = cached.timelines.get(timelineKey);
+        if (!entry.timelines.has(range)) entry.timelines.set(range, timelineView(calls, range));
+        context.timeline = entry.timelines.get(range);
         context.ranges = Object.entries(RANGES).map(([key, r]) => ({ key, label: r.label, active: key === range }));
         context.from_azure = state.azure?.status.apps.includes(filters.app) ?? false;
       }
       // Like the Alerts view, the analysis updates in place: the page script fetches just this part.
-      if (partial) return render(reply, "_analysis.html", context);
+      if (partial) return render(reply, "_analysis.html", context, 200, true);
     }
-    // Both views update themselves with a script (and a <noscript> refresh as the fallback).
-    return render(reply, "index.html", { ...context, refresh: null });
+    // Both views update themselves with a script (and a <noscript> refresh as the fallback). The page holds
+    // both; the one that was not asked for stays empty until the reader switches to it.
+    return render(reply, "index.html", context);
   });
 
-  app.get<{ Params: { id: string } }>("/investigations/:id", async (req, reply) => {
+  app.get<{ Params: { id: string }; Querystring: { partial?: string } }>("/investigations/:id", async (req, reply) => {
     const inv = state.store.get(req.params.id);
     if (!inv) {
       // A friendly page, not raw JSON: usually an old link from before a restart.
       return render(reply, "not_found.html", { investigation_id: req.params.id, kept: MAX_ITEMS, saved: db !== null }, 404);
     }
-    // Refresh while the AI investigation is queued or running, so the progress and trace update live.
-    const ai = state.runner.statusOf(inv);
-    return render(reply, "investigation.html", {
-      inv,
-      ai,
-      source_name: registry.nameOf(inv.source_id),
-      refresh: ai.state === "running" || ai.state === "waiting" ? 5 : null,
-    });
+    // While the AI investigation is queued or running, the page script fetches just the live part
+    // (?partial=1) every few seconds and swaps it in: progress and trace update without a reload.
+    const context = { inv, ai: state.runner.statusOf(inv), source_name: registry.nameOf(inv.source_id) };
+    const partial = ["1", "true", "yes", "on"].includes(String(req.query.partial ?? "").toLowerCase());
+    return partial ? render(reply, "_investigation.html", context, 200, true) : render(reply, "investigation.html", context);
   });
 
   // "Investigate with AI" on the alert page: e.g. alerts from before the agent was on, or below AGENT_MIN_SEVERITY.

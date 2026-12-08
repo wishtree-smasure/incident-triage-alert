@@ -145,7 +145,7 @@ Rules match on `service` and `severity` → destinations: `teams` (incoming webh
 
 ### FR10 — Demo UI
 - `GET /` — table of investigations: time, source, service, severity, status, duration.
-- `GET /investigations/{id}` — verdict card + step-by-step reasoning trace (each tool call, args, result excerpt). Auto-refresh while running.
+- `GET /investigations/{id}` — verdict card + step-by-step reasoning trace (each tool call, args, result excerpt). Updates in place while running (`?partial=1` is its live part).
 - `GET /health`.
 - `GET /?view=analysis` — API analysis per application: health, a trend line per application that opens a bigger chart, traffic over time with spikes (calls, server and client errors, p95 and average; `range=1h|6h|24h`), status codes and ranked APIs as charts, calls by hour of day, optimisation advice. Updates in place every 30 seconds.
 
